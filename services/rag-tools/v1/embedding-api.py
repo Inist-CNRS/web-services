@@ -20,6 +20,7 @@ from concurrent.futures import ThreadPoolExecutor
 # ==============================
 
 API_KEY = os.getenv("ILAAS_API_KEY")
+API_RAG_KEY = os.getenv("ILAAS_API_RAG_KEY")
 API_URL = "https://rag-api.ilaas.fr/v1/embeddings"
 MODEL_NAME = "bge-m3"
 
@@ -71,7 +72,7 @@ def call_embedding_api(text: str):
     """
     headers = {
         "Content-Type": "application/json",
-        "Authorization": f"Bearer {API_KEY}",
+        "Authorization": f"Bearer {API_RAG_KEY}",
     }
     payload = {
         "model": MODEL_NAME,
