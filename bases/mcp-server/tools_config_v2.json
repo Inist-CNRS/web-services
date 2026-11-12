@@ -26,7 +26,7 @@
     {
       "name": "orcid_disambiguation",
       "description": "Retrouve l'identifiant ORCID d'un auteur à partir de son nom et d'informations facultatives (emails, titres de publications, co-auteurs, affiliations). Alphabet latin uniquement. Plus il y a d'informations facultatives, meilleur est le résultat. Le web service attend value comme un TABLEAU d'un seul objet (même convention que list). Paramètres d'URL optionnels : nameDepth (défaut 20) et worksDepth (défaut 20). Sortie : un identifiant ORCID (chaîne).",
-      "url": "https://authors-tools.services.istex.fr/v1/orcid-disambiguation/orcidDisambiguation",
+      "url": "https://authors-tools.services.istex.fr/v1/orcid-disambiguation/orcidDisambiguation?sid=mcp",
       "method": "POST",
       "timeout": 120,
       "headers": {},
