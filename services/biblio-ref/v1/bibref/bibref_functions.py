@@ -750,7 +750,7 @@ def biblio_ref(ref_biblio, retracted_doi=retracted_doi, clayfeet_doi=clayfeet_do
         # # If DOI exists
         if crossref_status_code == 200:
             return _check_doi_found(doi, others_biblio_info, ref_biblio, retracted_doi, clayfeet_doi,
-                                    found_mismatches=True, suspect_mismatches=False)
+                                    found_mismatches=True, suspect_mismatches=True)
 
         # # If DOI doesn't exist
         elif crossref_status_code == 404:
@@ -759,14 +759,14 @@ def biblio_ref(ref_biblio, retracted_doi=retracted_doi, clayfeet_doi=clayfeet_do
             metadore_status_code, doi, others_biblio_info = process_metadore_doi(doi, save_ref_biblio)
             if metadore_status_code == 200:
                 return _check_doi_found(doi, others_biblio_info, ref_biblio, retracted_doi, clayfeet_doi,
-                                        found_mismatches=False, suspect_mismatches=True)
+                                        found_mismatches=True, suspect_mismatches=True)
 
             status, doi, others_biblio_info, potential_different_content = verify_biblio_without_doi(ref_biblio, wrong_doi=True)
             reference_found = others_biblio_info["raw_ref"]
 
             ### can't be not found : there is a doi. Should be on Crossref or DataCite.
             if status == "not_found":
-                return _result("", "to_be_verified", "", {})
+                return _result("", "to_be_verified", "", potential_different_content)
 
             ### Can be retracted or clayfeet
             special_status = _special_status(doi, retracted_doi, clayfeet_doi)

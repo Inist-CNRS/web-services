@@ -7,6 +7,9 @@ skip: {{blocked}}
     "value":"Y. B. LINHART. L. CHAOUNI-BENABDALLAH, J.-M. PARRY & J. D. THOMPSON - Selective herbivory of thyme chemotypes by a mollusk and a grasshopper"
   },
   {
+    "value":"Y. B. LINHART. L. CHAOUNI-BENABDALLAH, J.-M. PARRY & J. D. THOMPSON (1999), Selective herbivory of thyme chemotypes by a mollusk and gra"
+  },
+  {
     "value": "https://doi.org/10.1016\/b978-0-323-90638-8.00002-3"
   },
   {
@@ -42,6 +45,15 @@ HTTP 200
         "status": "found",
         "mismatches_detected": "date ; source",
         "reference": "Y. B. LINHART. L. CHAOUNI-BENABDALLAH, J.-M. PARRY & J. D. THOMPSON - Selective herbivory of thyme chemotypes by a mollusk and a grasshopper",
+        "reference_found": "FROM CROSSREF > Linhart et al. (1999). Selective herbivory of thyme chemotypes by a mollusk and a grasshopper. Ecologia mediterranea. 10.3406/ecmed.1999.1879."
+    }
+},
+{
+    "value": {
+        "doi": "10.3406/ecmed.1999.1879",
+        "status": "found",
+        "mismatches_detected": "source",
+        "reference": "Y. B. LINHART. L. CHAOUNI-BENABDALLAH, J.-M. PARRY & J. D. THOMPSON (1999), Selective herbivory of thyme chemotypes by a mollusk and gra",
         "reference_found": "FROM CROSSREF > Linhart et al. (1999). Selective herbivory of thyme chemotypes by a mollusk and a grasshopper. Ecologia mediterranea. 10.3406/ecmed.1999.1879."
     }
 },
@@ -103,7 +115,7 @@ HTTP 200
     "value": {
         "doi": "",
         "status": "to_be_verified",
-        "mismatches_detected": "",
+        "mismatches_detected": "first_author_name ; date ; source",
         "reference": "Federated Learning for Privacy Preserving Intelligent Health- care Application to Breast Cancer Detection. ACM. https://doi.org/10.1145/3700838.3703 679",
         "reference_found": "REFERENCE ASSOCIATED WITH THE DOI FROM CROSSREF > Amritanjali et al. (2025). Federated Learning for Privacy Preserving Intelligent Healthcare Application to Breast Cancer Detection. Proceedings of the 26th International Conference on Distributed Computing and Networking. 10.1145/3700838.3703679."
     }
