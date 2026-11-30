@@ -109,17 +109,6 @@ def uniformize(text):
     return _uniformize_str(text)
 
 
-def extract_year_from_ref(ref_biblio):
-    """
-    Extrait la date d'une référence bibliographique par regex
-    (une année isolée : les 4 chiffres ne doivent pas faire partie d'un nombre plus long,
-    sinon un DOI comme 10.1000/07420528 donnerait "2052")
-    """
-    year_match = _YEAR_RE.search(ref_biblio)
-
-    return year_match.group(0) if year_match else None
-
-
 def extract_years_from_ref(ref_biblio):
     """
     Extrait TOUTES les années d'une référence bibliographique (année de publication,
