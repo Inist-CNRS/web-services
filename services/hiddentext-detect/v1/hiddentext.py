@@ -15,8 +15,8 @@ from opacity_text_detector import OpacityTextDetector, result_filter as opacity_
 def analyze_file(filename: str):
     combined = []
 
-    # 1. Détecteur pdfplumber (positionnement hors page, texte minuscule, blanc-sur-blanc)
-    pdfplumber_detector = InvisibleTextDetector(min_font_size=2.0, color_threshold=0.95)
+    # 1. Détecteur pdfplumber (positionnement hors page, texte minuscule, texte de la même couleur que le fond)
+    pdfplumber_detector = InvisibleTextDetector(min_font_size=2.0)
     pdfplumber_results = pdfplumber_detector.detect(filename)
     if pdfplumber_results is not None:
         for item in pdfplumber_result_filter(pdfplumber_results):

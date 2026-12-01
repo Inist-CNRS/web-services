@@ -19,19 +19,15 @@ import json
 class InvisibleTextDetector:
     """Détecteur de texte invisible dans les PDFs"""
     
-    def __init__(self, min_font_size: float = 3.0, color_threshold: float = 0.95,
-                 color_tolerance: float = 0.05):
+    def __init__(self, min_font_size: float = 2.0, color_tolerance: float = 0.05):
         """
         Initialise le détecteur
         
         Args:
             min_font_size: Taille minimale de police considérée comme visible (en points)
-            color_threshold: Seuil pour détecter les couleurs claires (0-1)
-            color_tolerance: Écart maximal (0-1) entre la couleur du texte et celle
-                             du fond pour considérer qu'elles sont identiques
+            color_tolerance: Écart maximal (0-1) entre la couleur du texte et celle du fond pour considérer qu'elles sont identiques
         """
         self.min_font_size = min_font_size
-        self.color_threshold = color_threshold
         self.color_tolerance = color_tolerance
     
     def is_outside_page(self, x0: float, y0: float, page_width: float, page_height: float) -> Tuple[bool, List[str]]:
@@ -65,7 +61,8 @@ class InvisibleTextDetector:
             return True, f"Taille du texte minuscule ({size:.2f}pt)"
         return False, ""
 
-    def normalize_color(self, col) -> Optional[Tuple[float, float, float]]:
+    @staticmethod
+    def normalize_color(col) -> Optional[Tuple[float, float, float]]:
         """Ramène gris / RGB / CMYK au format (r, g, b) entre 0 et 1."""
         if col is None:
             return None
@@ -100,12 +97,18 @@ class InvisibleTextDetector:
                 'top': shape['top'], 'bottom': shape['bottom'],
                 'rgb': rgb,
             })
+        for img in page.images:
+            shapes.append({
+                'x0': img['x0'], 'x1': img['x1'],
+                'top': img['top'], 'bottom': img['bottom'],
+                'rgb': None,
+            })
         return shapes
     
-    def get_background_color(self, char: dict, shapes: List[dict]) -> Tuple[float, float, float]:
+    def get_background_color(self, char: dict, shapes: List[dict]) -> Optional[Tuple[float, float, float]]:
         """
-        Renvoie la couleur du fond sous le centre du caractère (blanc par défaut).
-        ==> Trouver le fond
+        Renvoie la couleur du fond sous le centre du caractère (blanc par défaut),
+        ou None si le caractère est recouvert par une image (fond inconnu).
         """
         cx = (char['x0'] + char['x1']) / 2
         cy = (char['top'] + char['bottom']) / 2
@@ -113,7 +116,7 @@ class InvisibleTextDetector:
         bg_rgb = (1, 1, 1)  # page blanche par défaut
         for shape in shapes:
             if shape['x0'] <= cx <= shape['x1'] and shape['top'] <= cy <= shape['bottom']:
-                bg_rgb = shape['rgb']  # la dernière forme est dessinée au-dessus
+                bg_rgb = shape['rgb']  # peut être None (image)
         return bg_rgb
 
     def same_color(self, rgb1, rgb2) -> bool:
@@ -123,10 +126,9 @@ class InvisibleTextDetector:
         """
         return all(abs(a - b) < self.color_tolerance for a, b in zip(rgb1, rgb2))
 
-    def is_char_in_same_color_rect(self, char: dict, shapes: List[dict]) -> Tuple[bool, str]:
+    def is_char_same_color_as_background(self, char: dict, shapes: List[dict]) -> Tuple[bool, str]:
         """
         Vérifie si un caractère a la même couleur que son fond.
-        ==> 
         """
         char_rgb = self.normalize_color(char.get('non_stroking_color'))
         if char_rgb is None:
@@ -138,6 +140,8 @@ class InvisibleTextDetector:
             return False, ""
 
         bg_rgb = self.get_background_color(char, shapes)
+        if bg_rgb is None: # si le fond est une image, on ne peut pas conclure
+            return False, ""
 
         if self.same_color(char_rgb, bg_rgb):
             return True, "Texte de la même couleur que son fond"
@@ -174,7 +178,7 @@ class InvisibleTextDetector:
             reasons.append(size_reason)
 
         # Vérifier la couleur
-        in_same_rect, rect_reason = self.is_char_in_same_color_rect(char, shapes)
+        in_same_rect, rect_reason = self.is_char_same_color_as_background(char, shapes)
         if in_same_rect:
             reasons.append(rect_reason)
         
@@ -297,7 +301,7 @@ def result_filter(dict) :
 # Main program
 if __name__ == "__main__":
 
-    detector = InvisibleTextDetector(min_font_size=3.0, color_threshold=0.95, color_tolerance=0.05)
+    detector = InvisibleTextDetector(min_font_size=2.0, color_tolerance=0.05)
     for line in sys.stdin:
         data = json.loads(line)
         if "filename" in data.keys():
