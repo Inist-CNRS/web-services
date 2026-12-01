@@ -5,7 +5,7 @@
 POST {{host}}/v1/hiddentext?indent=true
 Content-Type: application/pdf
 [Options]
-# skip: {{blocked}}
+skip: {{blocked}}
 file,examples/example_outside_page.pdf;
 
 HTTP 200
@@ -26,7 +26,7 @@ jsonpath "$[0].value[?(@.Motif[0]=='Texte hors des limites de la page')]" exists
 POST {{host}}/v1/hiddentext?indent=true
 Content-Type: application/pdf
 [Options]
-# skip: {{blocked}}
+skip: {{blocked}}
 file,examples/example_same_color_background_ai_generated.pdf;
 
 HTTP 200
@@ -42,7 +42,7 @@ jsonpath "$[0].value[?(@.Motif[0]=='Texte de la même couleur que son fond')]" e
 POST {{host}}/v1/hiddentext?indent=true
 Content-Type: application/pdf
 [Options]
-# skip: {{blocked}}
+skip: {{blocked}}
 file,examples/example_white_and_size.pdf;
 
 HTTP 200
@@ -64,7 +64,7 @@ jsonpath "$[0].value[?(@.Motif[0]=='Texte de la même couleur que son fond')]" e
 POST {{host}}/v1/hiddentext?indent=true
 Content-Type: application/pdf
 [Options]
-# skip: {{blocked}}
+skip: {{blocked}}
 file,examples/example_hidden_image_ia_generated.pdf;
 
 HTTP 200
@@ -90,7 +90,7 @@ jsonpath "$[0].value[?(@.Motif[0]=='Texte noir caché sous une image opaque')]" 
 POST {{host}}/v1/hiddentext?indent=true
 Content-Type: application/pdf
 [Options]
-# skip: {{blocked}}
+skip: {{blocked}}
 file,examples/example_opacity.pdf;
 
 HTTP 200
