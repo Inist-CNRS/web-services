@@ -17,11 +17,22 @@ et renvoient un tableau de même forme. Modes disponibles :
   tableau tel quel et renvoie le tableau complet de la réponse.
 
 - mode "tarball_batch" / "retrieve" : corpus envoyé en .tar.gz, résultat
-  récupéré avec un jeton (ex. text-clustering).
+  récupéré avec un jeton (ex. text-clustering, services data-*). Champs :
+  url, retrieve_url, retrieve_tool (nom de l'outil "retrieve" cité dans
+  l'erreur d'attente), archive_folder, poll_*_seconds, et query_params /
+  fixed_query / flag_params comme en mode "rest" (paramètres d'URL du service).
 
 - mode "rest" : API REST classique en GET (ex. API ISTEX), qui n'utilise PAS
   le format {id, value}. Les arguments de l'outil sont injectés dans l'URL
   (variables de chemin) et dans la query string. Voir call_webservice_rest.
+
+Deux façons d'exposer le catalogue au LLM (variable MCP_MODE) :
+
+- "full" (défaut) : tools/list renvoie tous les outils avec leur schéma.
+- "meta" : tools/list ne renvoie que 3 outils fixes (search_tools,
+  describe_tool, run_tool). Le catalogue complet reste côté serveur ; le LLM
+  cherche, lit la fiche de l'outil voulu, puis l'exécute. Utile quand il y a
+  beaucoup d'outils (le catalogue complet coûte des milliers de jetons).
 
 Le champ "value" n'est jamais interprété : texte, objet, liste... il est
 transmis tel quel. Son schéma est décrit dans le fichier de config.
@@ -29,13 +40,17 @@ transmis tel quel. Son schéma est décrit dans le fichier de config.
 
 import asyncio
 import codecs
+import difflib
+import glob
 import io
 import json
+import math
 import os
 import re
 import sys
 import tarfile
 import time
+import unicodedata
 import urllib.parse
 import uuid
 from pathlib import Path
@@ -45,36 +60,87 @@ import httpx
 from mcp.server.fastmcp import FastMCP
 from mcp.types import Tool, TextContent
 
-# Un ou plusieurs fichiers de config, séparés par des virgules, ex. :
-#   MCP_TOOLS_CONFIG=/app/tools_config.json,/app/tools_config_v2.json
-CONFIG_FILES = os.environ.get("MCP_TOOLS_CONFIG", "/app/tools_config.json")
+try:  # dépendance du SDK mcp ; sert à valider les arguments de run_tool
+    import jsonschema
+except ImportError:  # pragma: no cover
+    jsonschema = None
+
+# Fichier d'outils : par défaut /app/config.json (fichier unique envoyé par le déploiement).
+# MCP_TOOLS_CONFIG (facultatif, pour les tests en local) le remplace par un ou plusieurs
+# fichiers séparés par des virgules, motifs acceptés, ex. :
+#   MCP_TOOLS_CONFIG=tools_config.json,tools_config_v3.json
+#   MCP_TOOLS_CONFIG=generated/*.tools.json
+# Fichier d'outils par défaut : celui que le déploiement (ezmaster, "configPath") place ici.
+DEFAULT_CONFIG = "/app/config.json"
+CONFIG_FILES = os.environ.get("MCP_TOOLS_CONFIG", DEFAULT_CONFIG)
 HOST = os.environ.get("MCP_HOST", "0.0.0.0")
 PORT = int(os.environ.get("MCP_PORT", "8000"))
 DEFAULT_TIMEOUT = float(os.environ.get("MCP_HTTP_TIMEOUT", "30"))
+# "full" : tous les outils dans tools/list ; "meta" : 3 outils de recherche/appel
+MODE = os.environ.get("MCP_MODE", "full").strip().lower()
+if MODE not in ("full", "meta"):
+    raise ValueError(f"MCP_MODE doit valoir 'full' ou 'meta' (reçu : '{MODE}')")
+
+
+def _config_paths(config_files: str) -> list:
+    """Fichiers séparés par des virgules ; un motif (*, ?, [) est développé, ex. generated/*.tools.json."""
+    paths: list = []
+    for raw in config_files.split(","):
+        raw = raw.strip()
+        if not raw:
+            continue
+        if any(c in raw for c in "*?["):
+            matches = sorted(glob.glob(raw))
+            if not matches:
+                raise FileNotFoundError(f"Aucun fichier de config ne correspond au motif '{raw}'")
+            paths.extend(Path(m) for m in matches)
+        else:
+            paths.append(Path(raw))
+    return paths
 
 
 def load_tools(config_files: str) -> dict:
     """Charge et fusionne les outils de tous les fichiers de config indiqués."""
     tools: dict = {}
-    for raw_path in config_files.split(","):
-        path = Path(raw_path.strip())
+    for path in _config_paths(config_files):
         with open(path, "r", encoding="utf-8") as f:
-            for tool in json.load(f)["tools"]:
+            data = json.load(f)
+            # un config.json vide ({}) est accepté : le serveur démarre sans outil
+            for tool in ([] if data == {} else data["tools"]):
                 if tool["name"] in tools:
                     raise ValueError(f"Outil en double '{tool['name']}' (fichier {path})")
                 tools[tool["name"]] = tool
     return tools
 
 
-TOOLS_CONFIG = load_tools(CONFIG_FILES)
+if "MCP_TOOLS_CONFIG" not in os.environ and not Path(DEFAULT_CONFIG).is_file():
+    # Premier démarrage, avant l'envoi du fichier d'outils : on démarre sans outil plutôt que de planter.
+    # (Si MCP_TOOLS_CONFIG est défini explicitement, un fichier manquant reste une erreur.)
+    print(f"[mcp] ATTENTION : {DEFAULT_CONFIG} absent, démarrage sans outil.", file=sys.stderr, flush=True)
+    TOOLS_CONFIG: dict = {}
+else:
+    TOOLS_CONFIG = load_tools(CONFIG_FILES)
 print(
-    f"[mcp] {len(TOOLS_CONFIG)} outil(s) chargé(s) depuis {CONFIG_FILES} : "
+    f"[mcp] mode '{MODE}', {len(TOOLS_CONFIG)} outil(s) chargé(s) depuis {CONFIG_FILES} : "
     f"{', '.join(TOOLS_CONFIG)}",
     file=sys.stderr,
     flush=True,
 )
 
-mcp = FastMCP("webservices-mcp", host=HOST, port=PORT)
+META_INSTRUCTIONS = (
+    "Ce serveur donne accès à un catalogue de web services (extraction de termes, "
+    "résumé, affiliations, ORCID, API ISTEX...) via trois outils : "
+    "1) search_tools pour trouver un outil (sans argument : liste des services) ; "
+    "2) describe_tool pour lire la fiche et le schéma d'arguments exact d'un outil ; "
+    "3) run_tool pour l'exécuter. Ne devinez pas les arguments : lisez d'abord describe_tool."
+)
+
+mcp = FastMCP(
+    "webservices-mcp",
+    instructions=META_INSTRUCTIONS if MODE == "meta" else None,
+    host=HOST,
+    port=PORT,
+)
 
 # Client HTTP partagé (réutilisation des connexions vers les web services)
 _http_client = httpx.AsyncClient(timeout=DEFAULT_TIMEOUT)
@@ -167,7 +233,7 @@ def _looks_like_not_ready_yet(status_code: int, body: Any) -> bool:
     return "File location check failed" in text or "FILELoad" in text
 
 
-async def call_webservice_tarball_batch(spec: dict, items: Any) -> list:
+async def call_webservice_tarball_batch(spec: dict, items: Any, arguments: dict | None = None) -> list:
     """
     Mode tarball_batch (ex. text-clustering) :
       1. empaquette `items` en .tar.gz en mémoire et le soumet à `url`,
@@ -187,8 +253,14 @@ async def call_webservice_tarball_batch(spec: dict, items: Any) -> list:
     tar_bytes = _build_tar_gz(items, folder)
 
     submit_headers = {"Content-Type": "application/x-gzip", **spec.get("headers", {})}
+    # Paramètres d'URL du service (nbCluster, nbTopic, threshold...) : mêmes champs que le mode "rest"
+    submit_url = spec["url"]
+    query = _build_query(spec, _apply_schema_defaults(spec, arguments))
+    if query:
+        submit_url = f"{submit_url}{'&' if '?' in submit_url else '?'}{query}"
+
     submit_resp = await _http_client.post(
-        spec["url"],
+        submit_url,
         content=tar_bytes,
         headers=submit_headers,
         timeout=spec.get("timeout", DEFAULT_TIMEOUT),
@@ -201,6 +273,7 @@ async def call_webservice_tarball_batch(spec: dict, items: Any) -> list:
     token = submit_data[0]["value"]
 
     retrieve_url = spec["retrieve_url"]
+    retrieve_tool = spec.get("retrieve_tool", "text_clustering_retrieve")   # outil de récupération à citer dans l'erreur
     interval = spec.get("poll_interval_seconds", 3)
     max_interval = spec.get("poll_interval_max_seconds", 15)
     deadline = time.monotonic() + spec.get("poll_timeout_seconds", 300)
@@ -229,7 +302,7 @@ async def call_webservice_tarball_batch(spec: dict, items: Any) -> list:
                 raise TimeoutError(
                     f"Résultat pas encore prêt après {spec.get('poll_timeout_seconds', 300)}s "
                     f"d'attente (traitement toujours en cours côté serveur distant, pas une erreur). "
-                    f"Jeton : '{token}'. Rappelez l'outil text_clustering_retrieve avec "
+                    f"Jeton : '{token}'. Rappelez l'outil {retrieve_tool} avec "
                     f"{{\"token\": \"{token}\"}} dans quelques secondes à quelques dizaines de "
                     f"secondes selon la taille du corpus, en répétant si besoin jusqu'à obtenir "
                     f"le résultat."
@@ -269,7 +342,7 @@ async def call_webservice_retrieve(spec: dict, token: str) -> list:
     if _looks_like_not_ready_yet(resp.status_code, body):
         raise RuntimeError(
             "Résultat pas encore prêt (traitement toujours en cours côté serveur distant, "
-            "pas une erreur) : rappelez text_clustering_retrieve avec le même token dans "
+            f"pas une erreur) : rappelez {spec.get('name', 'text_clustering_retrieve')} avec le même token dans "
             "quelques secondes à quelques dizaines de secondes, en répétant si besoin."
         )
 
@@ -446,7 +519,350 @@ async def call_webservice_rest(spec: dict, arguments: dict | None) -> str:
     return chunk + footer
 
 
+# --------------------------------------------------------------------------- #
+# Exécution d'un outil (commune aux modes "full" et "meta")
+# --------------------------------------------------------------------------- #
+
+
+async def execute_tool(name: str, arguments: dict) -> str:
+    """Exécute l'outil `name` du catalogue et renvoie le résultat sous forme de texte."""
+    spec = TOOLS_CONFIG[name]
+    mode = spec.get("mode")
+
+    if mode == "rest":
+        result = await call_webservice_rest(spec, arguments)
+    elif mode == "tarball_batch":
+        result = await call_webservice_tarball_batch(spec, arguments.get("items"), arguments)
+    elif mode == "retrieve":
+        result = await call_webservice_retrieve(spec, arguments.get("token"))
+    elif mode == "batch":
+        result = await call_webservice_batch(spec, arguments.get("items"))
+    else:
+        # Le schéma MCP d'un outil doit être de type "object" ; la donnée réelle
+        # est portée par sa propriété "value" (forme propre à chaque web service).
+        result = await call_webservice(spec, arguments.get("value"))
+
+    return result if isinstance(result, str) else json.dumps(result, ensure_ascii=False)
+
+
+# --------------------------------------------------------------------------- #
+# Mode "meta" : search_tools / describe_tool / run_tool
+#
+# Le LLM ne voit que 3 outils. Le catalogue (TOOLS_CONFIG) reste côté serveur.
+# Un outil appartient à un "service" : champ facultatif "service" de sa config,
+# sinon déduit de son URL (ner-tagger.services.istex.fr -> "ner-tagger",
+# api.istex.fr -> "istex"), sinon du début de son nom.
+# --------------------------------------------------------------------------- #
+
+_STOPWORDS = {
+    "de", "du", "des", "la", "le", "les", "un", "une", "et", "ou", "en", "au",
+    "aux", "pour", "sur", "dans", "par", "avec", "the", "of", "for", "to", "and",
+    "in", "on", "a", "an", "with",
+}
+
+
+def _norm(text: str) -> str:
+    """Minuscules, sans accents, ponctuation -> espaces (ner-tagger_geo -> 'ner tagger geo')."""
+    text = unicodedata.normalize("NFKD", str(text).lower())
+    text = "".join(c for c in text if not unicodedata.combining(c))
+    return re.sub(r"[^a-z0-9]+", " ", text).strip()
+
+
+def _service_of(name: str, spec: dict) -> str:
+    if spec.get("service"):
+        return str(spec["service"])
+    host = urllib.parse.urlparse(spec.get("url") or spec.get("retrieve_url") or "").hostname or ""
+    labels = [label for label in host.split(".") if label]
+    if re.fullmatch(r"[\d.]+", host) or host == "localhost":
+        labels = []  # adresse IP / localhost : pas de nom de service à en tirer
+    if len(labels) >= 3:
+        return labels[1] if labels[0] in ("api", "www") else labels[0]
+    return name.split("_")[0]
+
+
+def _summary(description: str, limit: int = 200) -> str:
+    """Première phrase de la description, tronquée."""
+    text = " ".join(str(description).split())
+    match = re.search(r"(?<=[.!?])\s", text)
+    first = text[: match.start()] if match else text
+    return first if len(first) <= limit else first[: limit - 1].rstrip() + "…"
+
+
+# Index de recherche construit une fois au démarrage.
+_INDEX: dict[str, dict] = {}
+for _name, _spec in TOOLS_CONFIG.items():
+    _service = _service_of(_name, _spec)
+    _INDEX[_name] = {
+        "name": _name,
+        "service": _service,
+        "summary": _summary(_spec.get("description", "")),
+        "name_n": _norm(_name),
+        "service_n": _norm(_service),
+        "desc_n": _norm(_spec.get("description", "")),
+    }
+    _INDEX[_name]["all_n"] = " ".join(
+        (_INDEX[_name]["name_n"], _INDEX[_name]["service_n"], _INDEX[_name]["desc_n"])
+    )
+
+
+def _stem(token: str) -> str:
+    """Racine grossière : 'résumer' ~ 'résume', 'extraire' ~ 'extrait', 'termes' ~ 'terme'."""
+    if len(token) > 6:
+        return token[:6]
+    if len(token) > 3:
+        return token.rstrip("sx")
+    return token
+
+
+def _token_weights(stems: list[str]) -> dict[str, float]:
+    """Un mot présent dans presque tous les outils ('texte') pèse moins qu'un mot rare ('résumer')."""
+    total = max(len(_INDEX), 1)
+    weights = {}
+    for stem in stems:
+        df = sum(1 for e in _INDEX.values() if stem in e["all_n"])
+        weights[stem] = math.log(1 + total / df) if df else 0.0
+    return weights
+
+
+def _score(entry: dict, stems: list[str], weights: dict[str, float]) -> float:
+    score = 0.0
+    name_words = [_stem(w) for w in entry["name_n"].split()]
+    service_words = [_stem(w) for w in entry["service_n"].split()]
+    for stem in stems:
+        boost = 0.0
+        if stem in name_words:
+            boost += 3
+        elif stem in entry["name_n"]:
+            boost += 2
+        if stem in service_words:
+            boost += 2
+        elif stem in entry["service_n"]:
+            boost += 1
+        position = entry["desc_n"].find(stem)
+        if position >= 0:
+            # une description commence par ce que fait l'outil : début de texte = signal fort
+            boost += 1 + (1.5 if position < 30 else 0)
+        score += boost * weights[stem]
+    return score
+
+
+def _services_overview() -> list[dict]:
+    services: dict[str, list[str]] = {}
+    for entry in _INDEX.values():
+        services.setdefault(entry["service"], []).append(entry["name"])
+    return [
+        {"service": service, "tools": len(names), "examples": names[:3]}
+        for service, names in sorted(services.items())
+    ]
+
+
+def search_tools(query: str = "", service: str = "", limit: int = 10) -> str:
+    query, service = (query or "").strip(), (service or "").strip()
+    limit = max(1, min(int(limit or 10), 50))
+
+    if not query and not service:
+        return json.dumps(
+            {
+                "total_tools": len(_INDEX),
+                "services": _services_overview(),
+                "hint": "Rappelez search_tools avec query (mots-clés) et/ou service pour lister des outils.",
+            },
+            ensure_ascii=False,
+        )
+
+    candidates = list(_INDEX.values())
+    if service:
+        wanted = _norm(service)
+        candidates = [e for e in candidates if wanted and wanted in e["service_n"]]
+
+    stems = list(dict.fromkeys(
+        _stem(t) for t in _norm(query).split() if len(t) >= 2 and t not in _STOPWORDS
+    ))
+    if stems:
+        weights = _token_weights(stems)
+        scored = [(_score(e, stems, weights), e) for e in candidates]
+        scored = [(sc, e) for sc, e in scored if sc > 0]
+        scored.sort(key=lambda pair: (-pair[0], pair[1]["name"]))
+        matches = [e for _, e in scored]
+    else:
+        matches = sorted(candidates, key=lambda e: e["name"])
+
+    if not matches:
+        return json.dumps(
+            {
+                "total": 0,
+                "tools": [],
+                "message": "Aucun outil trouvé : essayez d'autres mots-clés, ou search_tools sans argument pour voir les services.",
+                "services": [s["service"] for s in _services_overview()],
+            },
+            ensure_ascii=False,
+        )
+
+    return json.dumps(
+        {
+            "total": len(matches),
+            "shown": min(len(matches), limit),
+            "tools": [
+                {"name": e["name"], "service": e["service"], "summary": e["summary"]}
+                for e in matches[:limit]
+            ],
+        },
+        ensure_ascii=False,
+    )
+
+
+def _unknown_tool_error(name: str) -> ValueError:
+    close = difflib.get_close_matches(name, list(TOOLS_CONFIG), n=3, cutoff=0.5)
+    suggestion = f" Vouliez-vous dire : {', '.join(close)} ?" if close else ""
+    return ValueError(
+        f"Outil inconnu : '{name}'.{suggestion} Utilisez search_tools pour trouver le bon nom."
+    )
+
+
+def describe_tool(name: str) -> str:
+    if name not in TOOLS_CONFIG:
+        raise _unknown_tool_error(name)
+    spec = TOOLS_CONFIG[name]
+    return json.dumps(
+        {
+            "name": name,
+            "service": _INDEX[name]["service"],
+            "description": spec.get("description", ""),
+            "input_schema": spec.get(
+                "input_schema",
+                {"type": "object", "properties": {}, "additionalProperties": True},
+            ),
+            "how_to_call": f'run_tool avec {{"name": "{name}", "arguments": <objet conforme à input_schema>}}',
+        },
+        ensure_ascii=False,
+    )
+
+
+def _validate_arguments(name: str, spec: dict, arguments: dict) -> None:
+    """En mode méta le SDK ne connaît pas le schéma de l'outil visé : on le valide ici."""
+    schema = spec.get("input_schema")
+    if not schema or jsonschema is None:
+        return
+    try:
+        jsonschema.validate(arguments, schema)
+    except jsonschema.ValidationError as exc:
+        where = ".".join(str(p) for p in exc.absolute_path)
+        raise ValueError(
+            f"Arguments invalides pour '{name}'"
+            + (f" (champ '{where}')" if where else "")
+            + f" : {exc.message}. Consultez describe_tool pour le schéma exact."
+        ) from None
+
+
+async def run_tool(name: str, arguments: Any) -> str:
+    if name not in TOOLS_CONFIG:
+        raise _unknown_tool_error(name)
+    # Certains LLM envoient l'objet d'arguments sous forme de chaîne JSON.
+    if isinstance(arguments, str):
+        try:
+            arguments = json.loads(arguments) if arguments.strip() else {}
+        except ValueError:
+            raise ValueError("'arguments' doit être un objet JSON.") from None
+    if arguments is None:
+        arguments = {}
+    if not isinstance(arguments, dict):
+        raise ValueError("'arguments' doit être un objet JSON.")
+    _validate_arguments(name, TOOLS_CONFIG[name], arguments)
+    return await execute_tool(name, arguments)
+
+
+META_TOOLS = [
+    Tool(
+        name="search_tools",
+        description=(
+            "Cherche dans le catalogue de web services (extraction de termes, résumé, "
+            "affiliations, ORCID, API ISTEX...). Renvoie nom, service et résumé des outils "
+            "trouvés. Sans argument : liste des services et leur nombre d'outils. "
+            "Étape 1 : à appeler avant describe_tool et run_tool."
+        ),
+        inputSchema={
+            "type": "object",
+            "properties": {
+                "query": {
+                    "type": "string",
+                    "description": "Mots-clés décrivant le besoin, ex. \"extraire termes\" ou \"résumer texte\".",
+                },
+                "service": {
+                    "type": "string",
+                    "description": "Restreint la recherche à un service (nom exact ou partiel, ex. \"istex\").",
+                },
+                "limit": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 50,
+                    "default": 10,
+                    "description": "Nombre maximal d'outils renvoyés.",
+                },
+            },
+        },
+    ),
+    Tool(
+        name="describe_tool",
+        description=(
+            "Renvoie la fiche complète d'un outil du catalogue : description détaillée et "
+            "schéma JSON de ses arguments. Étape 2 : à lire avant d'appeler run_tool."
+        ),
+        inputSchema={
+            "type": "object",
+            "properties": {
+                "name": {"type": "string", "description": "Nom exact de l'outil (voir search_tools)."}
+            },
+            "required": ["name"],
+        },
+    ),
+    Tool(
+        name="run_tool",
+        description=(
+            "Exécute un outil du catalogue avec ses arguments et renvoie son résultat. "
+            "Étape 3 : les arguments doivent respecter le schéma donné par describe_tool."
+        ),
+        inputSchema={
+            "type": "object",
+            "properties": {
+                "name": {"type": "string", "description": "Nom exact de l'outil."},
+                "arguments": {
+                    # "string" toléré : certains LLM envoient l'objet sérialisé en JSON
+                    "type": ["object", "string"],
+                    "description": "Objet des arguments de l'outil, selon son input_schema.",
+                    "additionalProperties": True,
+                },
+            },
+            "required": ["name"],
+        },
+    ),
+]
+
+
+async def _meta_call(name: str, arguments: dict) -> str:
+    if name == "search_tools":
+        return search_tools(
+            arguments.get("query", ""), arguments.get("service", ""), arguments.get("limit", 10)
+        )
+    if name == "describe_tool":
+        return describe_tool(str(arguments.get("name", "")))
+    if name == "run_tool":
+        return await run_tool(str(arguments.get("name", "")), arguments.get("arguments"))
+    if name in TOOLS_CONFIG:
+        raise ValueError(
+            f"'{name}' n'est pas appelable directement dans ce serveur : utilisez "
+            f"run_tool avec name=\"{name}\" (voir describe_tool pour les arguments)."
+        )
+    raise ValueError(f"Outil inconnu : {name}")
+
+
+# --------------------------------------------------------------------------- #
+# Enregistrement auprès du SDK
+# --------------------------------------------------------------------------- #
+
+
 def _tools_list() -> list[Tool]:
+    if MODE == "meta":
+        return META_TOOLS
     return [
         Tool(
             name=name,
@@ -467,26 +883,13 @@ async def list_tools() -> list[Tool]:
 
 @mcp._mcp_server.call_tool()
 async def call_tool(name: str, arguments: dict) -> list[TextContent]:
-    if name not in TOOLS_CONFIG:
-        raise ValueError(f"Outil inconnu : {name}")
-
-    spec = TOOLS_CONFIG[name]
-    mode = spec.get("mode")
-
-    if mode == "rest":
-        result = await call_webservice_rest(spec, arguments)
-    elif mode == "tarball_batch":
-        result = await call_webservice_tarball_batch(spec, arguments.get("items"))
-    elif mode == "retrieve":
-        result = await call_webservice_retrieve(spec, arguments.get("token"))
-    elif mode == "batch":
-        result = await call_webservice_batch(spec, arguments.get("items"))
+    arguments = arguments or {}
+    if MODE == "meta":
+        text = await _meta_call(name, arguments)
     else:
-        # Le schéma MCP d'un outil doit être de type "object" ; la donnée réelle
-        # est portée par sa propriété "value" (forme propre à chaque web service).
-        result = await call_webservice(spec, arguments.get("value"))
-
-    text = result if isinstance(result, str) else json.dumps(result, ensure_ascii=False)
+        if name not in TOOLS_CONFIG:
+            raise ValueError(f"Outil inconnu : {name}")
+        text = await execute_tool(name, arguments)
     return [TextContent(type="text", text=text)]
 
 

@@ -1,8 +1,3 @@
-# Il n'existe pas d'image de base "officielle" toute prête contenant déjà
-# le SDK MCP pour du Python générique (seuls certains serveurs MCP publics
-# ont leur propre image pré-construite sur Docker Hub / GHCR, pas une base
-# réutilisable pour un serveur custom). On repart donc de votre image de
-# base habituelle et on installe le SDK MCP dessus.
 FROM cnrsinist/python-node:py3.10-no24-2.1.0
 
 RUN apt-get update && \
@@ -12,7 +7,7 @@ RUN apt-get update && \
     echo '{ \
     "httpPort": 8000, \
     "configPath": "/app/config.json", \
-    "dataPath": "/app/public" \
+    "dataPath": "/app" \
     }' > /etc/ezmaster.json
 
 WORKDIR /app/public
@@ -23,13 +18,16 @@ COPY requirements.txt /app/requirements.txt
 RUN python3 -m pip install --no-cache-dir -r requirements.txt && \
     chmod a+w /app
 
-# Code du serveur MCP + config des outils + vos web services existants
-# (voir .dockerignore pour ce qui est effectivement copié)
+# Code du serveur MCP (voir .dockerignore pour ce qui est effectivement copié).
+# Les outils ne sont plus dans l'image : le serveur lit /app/config.json (configPath
+# d'ezmaster), le fichier d'outils unique envoyé au déploiement.
 COPY . /app/
 
+# MCP_TOOLS_CONFIG n'est volontairement pas défini : le serveur lit alors /app/config.json.
+# Pour des tests en local, on peut le passer à l'exécution (docker run -e MCP_TOOLS_CONFIG=...).
 ENV MCP_HOST=0.0.0.0 \
     MCP_PORT=8000 \
-    MCP_TOOLS_CONFIG=/app/tools_config.json,/app/tools_config_v2.json,/app/tools_config_v3.json \
+    MCP_MODE=meta \
     PYTHONUNBUFFERED=1
 
 ENTRYPOINT [ "/usr/bin/tini", "-g", "--" ]
