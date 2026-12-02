@@ -6,6 +6,7 @@
   "main": "index.js",
   "scripts": {
     "generate:example-metadata": "node bin/generate-example-metadata.mjs",
+    "generate:mcp-tools": "python3 bin/generate-mcp-tools.py",
     "generate:example-tests": "node bin/generate-example-tests.mjs",
     "generate:service": "./bin/create-service-from-template.sh",
     "generate:service-async": "./bin/create-async-service-from-template.sh",
