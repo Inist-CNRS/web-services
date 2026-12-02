@@ -64,7 +64,6 @@ Les seuils de détection sont fixés :
 ## Limitations connues
 
 - Le texte **posé sur une image** n'est pas évalué (fond inconnu), donc du texte caché dans une image n'est pas détecté.
-- Les textes blancs de **grande taille** (> 20 pt) sont ignorés, car probablement visibles sur fond sombre.
 - Les PDFs avec des **encodages exotiques** ou des polices non embarquées peuvent produire des caractères mal extraits.
 - Les spans de **4 caractères ou moins sont écartés** pour limiter le bruit (étiquettes de graphiques, etc.). Du texte caché très fragmenté peut passer inaperçu.
 - Le fond est **supposé blanc en l'absence de forme sous le caractère**, et l'ordre de superposition des formes est approximatif (rectangles et courbes sont concaténés).

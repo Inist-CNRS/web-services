@@ -133,11 +133,6 @@ class InvisibleTextDetector:
         if char_rgb is None:
             return False, ""
 
-        # Texte blanc de grande taille : probablement un titre visible sur un fond foncé
-        is_white = all(v >= 0.99 for v in char_rgb)
-        if is_white and char.get('size', 0) > 20:
-            return False, ""
-
         bg_rgb = self.get_background_color(char, shapes)
         if bg_rgb is None: # si le fond est une image, on ne peut pas conclure
             return False, ""
