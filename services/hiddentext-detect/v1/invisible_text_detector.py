@@ -284,22 +284,16 @@ class InvisibleTextDetector:
         
         return page_info
 
-def result_filter(dict) :
-    res = {}
-    for key, value in dict["pages"].items() :
-        res[key] = []
-        for span in value["suspicious_spans"] :
-            res[key].append({
-                "Page": key,
-                "Texte_suspect": span["text"],
-                "Motif": sorted(span["reasons"]),
-            })
+def result_filter(detection_result: Dict) -> List[Dict]:
     res_list = []
-    for page_items in res.values():
-        for item in page_items:
-            if len(item["Texte_suspect"]) > 4:
-                res_list.append(item)
-    
+    for page_num, page_data in detection_result.get("pages", {}).items():
+        for span in page_data["suspicious_spans"]:
+            if len(span["text"]) > 4:  # Filtre les textes trop courts
+                res_list.append({
+                    "Page": page_num,
+                    "Texte_suspect": span["text"],
+                    "Motif": sorted(span["reasons"]),
+                })
     return res_list
 
 # Main program
