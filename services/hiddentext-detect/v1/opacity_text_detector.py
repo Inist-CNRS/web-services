@@ -178,7 +178,7 @@ def result_filter(detection_result: Dict) -> List[Dict]:
             res_list.append({
                 "Page": page_num,
                 "Texte_suspect": span["text"],
-                "Motif": list(span["reasons"]),
+                "Motif": sorted(span["reasons"]),
             })
     return res_list
 

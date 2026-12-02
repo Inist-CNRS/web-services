@@ -11,7 +11,6 @@ Si aucun fichier n'est spécifié, le script renvoie: `{ "value": "No data to pr
 
 import pdfplumber
 import sys
-from pathlib import Path
 from typing import Dict, List, Tuple, Optional
 import json
 
@@ -288,7 +287,7 @@ def result_filter(dict) :
             res[key].append({
                 "Page": key,
                 "Texte_suspect": span["text"],
-                "Motif": list(span["reasons"]),
+                "Motif": sorted(span["reasons"]),
             })
     res_list = []
     for page_items in res.values():
