@@ -70,12 +70,22 @@ class InvisibleTextDetector:
         if isinstance(col, (int, float)):
             return (col, col, col)
 
-        if len(col) == 1:   # gris
-            return (col[0], col[0], col[0])
-        if len(col) == 3:   # RGB
-            return tuple(col)
-        if len(col) == 4:   # CMYK
-            c, m, y, k = col
+        # Les chaînes (noms de motifs) et autres types sont exclus
+        if not isinstance(col, (list, tuple)):
+            return None
+
+        # Convertit chaque composante en nombre ; couleur ignorée si une valeur n'est pas numérique
+        try: 
+            vals = tuple(float(v) for v in col)
+        except (TypeError, ValueError):
+            return None  # valeurs non numériques
+
+        if len(vals) == 1:   # gris
+            return (vals[0], vals[0], vals[0])
+        if len(vals) == 3:   # RGB
+            return tuple(vals)
+        if len(vals) == 4:   # CMYK
+            c, m, y, k = vals
             return ((1 - c) * (1 - k), (1 - m) * (1 - k), (1 - y) * (1 - k))
 
         return None  # format inconnu
