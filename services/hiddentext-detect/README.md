@@ -12,7 +12,7 @@ Le script analyse chaque caractère d'un PDF et le signale comme suspect s'il r�
 |---|---|
 | **Hors page** | Texte positionné en dehors des limites de la page (coordonnées négatives ou dépassant les dimensions) |
 | **Taille microscopique** | Taille de police inférieure à 2 pt |
-| **Texte blanc sur fond blanc** | Texte en couleur blanche non contenu dans un rectangle coloré — donc invisible sur fond blanc |
+| **Texte de la même couleur que son fond** | Texte dont la couleur se confond avec celle de son rectangle de fond |
 
 ---
 
@@ -27,15 +27,20 @@ Le script analyse chaque caractère d'un PDF et le signale comme suspect s'il r�
 ```json
 {
   "filename": "chemin/vers/fichier.pdf",
-  "value": {
-    [
-      {
-        "Page" : 1,
+  "value": [
+    {
+      "Page": 1,
+      "Texte_suspect": "texte caché ici",
+      "Motif": ["Texte de la même couleur que son fond"]
+    }, 
+    {
+        "Page": 5,
         "Texte_suspect": "texte caché ici",
-        "Motif": ["Texte blanc sur fond blanc (masqué)"]
-      }
-    ]
-  }
+        "Motif": [
+          "Texte hors des limites de la page"
+        ]
+    },
+  ]
 }
 ```
 
@@ -52,19 +57,21 @@ Les seuils de détection sont fixés :
 | Paramètre | Défaut | Description |
 |---|---|---|
 | `min_font_size` | `2.0` | Taille minimale (en points) en dessous de laquelle un caractère est considéré invisible |
-| `color_threshold` | `0.95` | Seuil de luminosité pour la détection des couleurs claires (non utilisé directement dans la logique actuelle) |
+| `color_tolerance` | `0.05` | Écart maximal (0-1) par composante entre la couleur du texte et celle du fond pour les juger identiques |
 
 ---
 
 ## Limitations connues
 
-- Le texte coloré sur **fond coloré ou image** n'est pas signalé.
+- Le texte **posé sur une image** n'est pas évalué (fond inconnu), donc du texte caché dans une image n'est pas détecté.
 - Les textes blancs de **grande taille** (> 20 pt) sont ignorés, car probablement visibles sur fond sombre.
-- Les textes masqués par **superposition d'éléments graphiques** (images, formes opaques) ne sont pas détectés.
 - Les PDFs avec des **encodages exotiques** ou des polices non embarquées peuvent produire des caractères mal extraits.
+- Les spans de **4 caractères ou moins sont écartés** pour limiter le bruit (étiquettes de graphiques, etc.). Du texte caché très fragmenté peut passer inaperçu.
+- Le fond est **supposé blanc en l'absence de forme sous le caractère**, et l'ordre de superposition des formes est approximatif (rectangles et courbes sont concaténés).
 
 ---
 
 ## Dépendances
 
 - [`pdfplumber`](https://github.com/jsvine/pdfplumber)
+- [`PyMuPDF`](https://github.com/pymupdf/pymupdf)
