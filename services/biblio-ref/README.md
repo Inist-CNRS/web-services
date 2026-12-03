@@ -1,4 +1,4 @@
-# ws-biblio-ref@3.6.6
+# ws-biblio-ref@3.7.1
 
 Valide une référence bibliographique
 
