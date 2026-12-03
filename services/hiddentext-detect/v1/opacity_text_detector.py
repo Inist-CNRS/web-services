@@ -170,16 +170,16 @@ class OpacityTextDetector:
 
         return page_info
 
-
 def result_filter(detection_result: Dict) -> List[Dict]:
     res_list = []
     for page_num, page_data in detection_result.get("pages", {}).items():
         for span in page_data["suspicious_spans"]:
-            res_list.append({
-                "Page": page_num,
-                "Texte_suspect": span["text"],
-                "Motif": list(span["reasons"]),
-            })
+            if len(span["text"]) > 4:  # Filtre les textes trop courts
+                res_list.append({
+                    "Page": page_num,
+                    "Texte_suspect": span["text"],
+                    "Motif": sorted(span["reasons"]),
+                })
     return res_list
 
 if __name__ == "__main__":
