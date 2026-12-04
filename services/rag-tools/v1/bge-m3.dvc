@@ -1,0 +1,6 @@
+outs:
+- md5: 1c5845ea05f213064817279aedf6324f.dir
+  size: 2293360640
+  nfiles: 5
+  hash: md5
+  path: bge-m3
