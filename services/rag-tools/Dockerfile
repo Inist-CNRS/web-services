@@ -4,6 +4,11 @@ FROM cnrsinist/ezs-python-server:py3.10-no24-2.0.6
 
 WORKDIR /app
 
+RUN apt-get update && apt-get -y --no-install-recommends install \
+    libxml2=2.12.7+dfsg+really2.9.14-2.1+deb13u3 \
+    && apt-get clean \
+    && rm -rf /var/lib/apt/lists/*
+
 # Installe torch en version CPU uniquement : le wheel par défaut de pip
 # embarque tout le support CUDA (bibliothèques NVIDIA), qui représente à
 # lui seul plusieurs Go, totalement inutile sans GPU.
