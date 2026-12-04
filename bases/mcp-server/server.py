@@ -65,13 +65,14 @@ try:  # dépendance du SDK mcp ; sert à valider les arguments de run_tool
 except ImportError:  # pragma: no cover
     jsonschema = None
 
-# Fichier d'outils : par défaut /app/config.json (fichier unique envoyé par le déploiement).
+# Fichier d'outils : par défaut /app/data/config.json (fichier unique envoyé dans le dossier
+# "data" de l'instance ezmaster ; ce n'est PAS le configPath d'ezmaster, /app/config.json).
 # MCP_TOOLS_CONFIG (facultatif, pour les tests en local) le remplace par un ou plusieurs
 # fichiers séparés par des virgules, motifs acceptés, ex. :
 #   MCP_TOOLS_CONFIG=tools_config.json,tools_config_v3.json
 #   MCP_TOOLS_CONFIG=generated/*.tools.json
-# Fichier d'outils par défaut : celui que le déploiement (ezmaster, "configPath") place ici.
-DEFAULT_CONFIG = "/app/config.json"
+# Fichier d'outils par défaut : celui que le déploiement envoie dans le dossier de données (dataPath) d'ezmaster.
+DEFAULT_CONFIG = "/app/data/config.json"
 CONFIG_FILES = os.environ.get("MCP_TOOLS_CONFIG", DEFAULT_CONFIG)
 HOST = os.environ.get("MCP_HOST", "0.0.0.0")
 PORT = int(os.environ.get("MCP_PORT", "8000"))
@@ -126,6 +127,13 @@ print(
     file=sys.stderr,
     flush=True,
 )
+if not TOOLS_CONFIG:
+    print(
+        f"[mcp] ATTENTION : aucun outil chargé (fichier {CONFIG_FILES} absent, vide ou sans outil). "
+        "Envoyez le fichier d'outils dans le dossier data de l'instance, puis redémarrez.",
+        file=sys.stderr,
+        flush=True,
+    )
 
 META_INSTRUCTIONS = (
     "Ce serveur donne accès à un catalogue de web services (extraction de termes, "
