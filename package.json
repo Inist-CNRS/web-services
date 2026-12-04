@@ -70,6 +70,7 @@
     "services/funder-ner",
     "services/hal-classifier",
     "services/hiddentext-detect",
+    "services/infra-ner",
     "services/irc3-species",
     "services/loterre-annotate",
     "services/loterre-resolvers",
@@ -84,7 +85,7 @@
     "services/software-extract",
     "services/tabbr-mine",
     "services/terms-extraction",
-    "services/terms-tools",
+    "services/text-anonymize",
     "services/text-clustering",
     "services/text-lucene",
     "services/text-summarize",
@@ -95,10 +96,15 @@
     "@ezs/basics": "2.13.0",
     "@ezs/core": "4.2.4",
     "@ezs/spawn": "1.4.10",
-    "@orangeopensource/hurl": "5.0.1",
+    "@orangeopensource/hurl": "8.0.4",
     "rest-cli": "1.8.13"
   },
   "devDependencies": {
     "@types/node": "24.13.3"
+  },
+  "allowScripts": {
+    "better-sqlite3@12.8.0": true,
+    "leveldown@6.1.1": true,
+    "@orangeopensource/hurl@8.0.4": true
   }
 }

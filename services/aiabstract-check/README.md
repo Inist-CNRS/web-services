@@ -1,4 +1,4 @@
-# ws-aiabstract-check@1.0.4
+# ws-aiabstract-check@1.0.6
 
 Detection of AI generated scientific abstract
 

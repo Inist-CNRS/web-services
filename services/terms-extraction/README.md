@@ -1,4 +1,4 @@
-# ws-terms-extraction@1.9.7
+# ws-terms-extraction@1.9.11
 
 Extraction de termes
 

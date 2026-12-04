@@ -1,4 +1,4 @@
-# ws-data-topcitation@3.4.1
+# ws-data-topcitation@3.4.3
 
 Référence phare d'un corpus
 

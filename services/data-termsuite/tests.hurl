@@ -18,7 +18,7 @@ HTTP 200
 # Capture the computing token
 [Captures]
 computing_token: jsonpath "$[0].value"
-retrieve_route: jsonpath "$[0].retrieve-json"
+retrieve_route: jsonpath "$[0]['retrieve-json']"
 [Asserts]
 variable "computing_token" exists
 variable "retrieve_route" exists
@@ -37,7 +37,9 @@ variable "retrieve_route" == "/v1/retrieve-json"
 POST {{host}}/v1/retrieve-json?indent=true
 content-type: application/json
 [Options]
-delay: 20000
+delay: 20s
+retry: 3
+retry-interval: 30s
 ```
 [
 	{
@@ -50,53 +52,93 @@ HTTP 200
 Content-Type: application/json
 [{
     "key": "n: sediment",
+    "pattern": "N",
+    "pilot": "sediments",
+    "freq": 10,
     "spec": 4.61,
-    "freq": 10
+    "dFreq": 5,
+    "tfIdf": 2
 },
 {
     "key": "nn: proto-paratethys sea",
+    "pattern": "N N",
+    "pilot": "proto-Paratethys Sea",
+    "freq": 9,
     "spec": 4.56,
-    "freq": 9
+    "dFreq": 1,
+    "tfIdf": 9
 },
 {
     "key": "a: glacial",
+    "pattern": "A",
+    "pilot": "glacial",
+    "freq": 7,
     "spec": 4.46,
-    "freq": 7
+    "dFreq": 5,
+    "tfIdf": 1.4
 },
 {
     "key": "n: mmes",
+    "pattern": "N",
+    "pilot": "MMEs",
+    "freq": 7,
     "spec": 4.46,
-    "freq": 7
+    "dFreq": 1,
+    "tfIdf": 7
 },
 {
     "key": "a: tropical",
+    "pattern": "A",
+    "pilot": "tropical",
+    "freq": 7,
     "spec": 4.46,
-    "freq": 7
+    "dFreq": 2,
+    "tfIdf": 3.5
 },
 {
     "key": "n: precipitation",
+    "pattern": "N",
+    "pilot": "precipitation",
+    "freq": 7,
     "spec": 4.46,
-    "freq": 7
+    "dFreq": 3,
+    "tfIdf": 2.33
 },
 {
     "key": "n: genus",
+    "pattern": "N",
+    "pilot": "genus",
+    "freq": 7,
     "spec": 4.46,
-    "freq": 7
+    "dFreq": 2,
+    "tfIdf": 3.5
 },
 {
     "key": "n: obliquiloculata",
+    "pattern": "N",
+    "pilot": "obliquiloculata",
+    "freq": 7,
     "spec": 4.46,
-    "freq": 7
+    "dFreq": 1,
+    "tfIdf": 7
 },
 {
     "key": "n: telescopus",
+    "pattern": "N",
+    "pilot": "Telescopus",
+    "freq": 6,
     "spec": 4.39,
-    "freq": 6
+    "dFreq": 1,
+    "tfIdf": 6
 },
 {
     "key": "nn: clay mineral",
+    "pattern": "N N",
+    "pilot": "clay minerals",
+    "freq": 6,
     "spec": 4.39,
-    "freq": 6
+    "dFreq": 1,
+    "tfIdf": 6
 }]
 
 ############################################################################
@@ -111,7 +153,7 @@ HTTP 200
 # Capture the computing token
 [Captures]
 fr_computing_token: jsonpath "$[0].value"
-retrieve_route: jsonpath "$[0].retrieve-json"
+retrieve_route: jsonpath "$[0]['retrieve-json']"
 [Asserts]
 variable "fr_computing_token" exists
 variable "retrieve_route" exists
@@ -143,11 +185,11 @@ HTTP 200
 Content-Type: application/json
 [Asserts]
 jsonpath "$" count == 5
-jsonpath "$[*].key" includes "a: thermique"
-jsonpath "$[*].key" includes "n: fission"
-jsonpath "$[*].key" includes "n: biomasse"
-jsonpath "$[*].key" includes "na: énergie éolien"
-jsonpath "$[*].key" includes "a: électrique"
+jsonpath "$[*].key" contains "a: thermique"
+jsonpath "$[*].key" contains "n: fission"
+jsonpath "$[*].key" contains "n: biomasse"
+jsonpath "$[*].key" contains "na: énergie éolien"
+jsonpath "$[*].key" contains "a: électrique"
 
 # Order is not guaranteed
 #[{
@@ -183,7 +225,7 @@ HTTP 200
 # Capture the computing token
 [Captures]
 fr_computing_token: jsonpath "$[0].value"
-retrieve_route: jsonpath "$[0].retrieve-json"
+retrieve_route: jsonpath "$[0]['retrieve-json']"
 [Asserts]
 variable "fr_computing_token" exists
 variable "retrieve_route" exists
@@ -215,8 +257,8 @@ HTTP 200
 Content-Type: application/json
 [Asserts]
 jsonpath "$" count == 5
-jsonpath "$[*].id" includes "a: thermique"
-jsonpath "$[*].id" includes "n: fission"
-jsonpath "$[*].id" includes "n: biomasse"
-jsonpath "$[*].id" includes "na: énergie éolien"
-jsonpath "$[*].id" includes "a: électrique"
+jsonpath "$[*].id" contains "a: thermique"
+jsonpath "$[*].id" contains "n: fission"
+jsonpath "$[*].id" contains "n: biomasse"
+jsonpath "$[*].id" contains "na: énergie éolien"
+jsonpath "$[*].id" contains "a: électrique"

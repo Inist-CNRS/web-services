@@ -1,8 +1,8 @@
-FROM cnrsinist/python-node:py3.9-no24-1.2.0
+FROM cnrsinist/python-node:py3.10-no24-2.1.1
 
 RUN apt-get update && \
     apt-get upgrade -y && \
-    apt-get install -y --no-install-recommends tini=0.19.0-1 && \
+    apt-get install -y --no-install-recommends tini=0.19.0-3+b8 && \
     apt-get clean && rm -rf /var/lib/apt/lists/* && \
     echo '{ \
     "httpPort": 31976, \
@@ -11,11 +11,11 @@ RUN apt-get update && \
     }' > /etc/ezmaster.json
 
 WORKDIR /app
-RUN npm install --omit=dev dotenv-cli@11.0.0 && \
-    npm install --omit=dev @ezs/core@4.2.4 && \
-    npm install --omit=dev @ezs/analytics@2.3.8 && \
-    npm install --omit=dev @ezs/basics@2.13.0 && \
-    npm install --omit=dev @ezs/spawn@1.4.10 && \
+RUN npm install --omit=dev dotenv-cli@11.1.0 && \
+    npm install --omit=dev @ezs/core@4.2.7 && \
+    npm install --omit=dev @ezs/analytics@2.3.10 && \
+    npm install --omit=dev @ezs/basics@2.13.4 && \
+    npm install --omit=dev @ezs/spawn@1.4.11 && \
     npm cache clean --force && \
     chmod a+w /app
 

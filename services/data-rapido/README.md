@@ -1,4 +1,4 @@
-# ws-data-rapido@1.3.1
+# ws-data-rapido@1.3.5
 
 ## v1/rapido-algorithme
 

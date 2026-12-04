@@ -22,7 +22,9 @@ variable "computing_token" exists
 POST {{host}}/v1/retrieve-json
 content-type: application/json
 [Options]
-delay: 90000
+delay: 90s
+retry: 6
+retry-interval: 30s
 skip: {{blocked}}
 ```
 [
@@ -38,6 +40,7 @@ Content-Type: application/json
 jsonpath "$" count == 49
 jsonpath "$[*].value.cluster" exists
 jsonpath "$[*].value.cluster_name" exists
+jsonpath "$[*].value.cluster_abstract" exists
 
 
 ##################################################################

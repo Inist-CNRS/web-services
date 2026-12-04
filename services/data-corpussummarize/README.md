@@ -1,4 +1,4 @@
-# ws-data-corpussummarize@1.0.2
+# ws-data-corpussummarize@1.0.8
 
 Résumé automatique de corpus de textes en anglais
 

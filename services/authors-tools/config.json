@@ -3,13 +3,14 @@
         "EZS_TITLE": "Les web services qui se lancent sur le champ 'authors'",
         "EZS_DESCRIPTION": "Regroupe tous les web services qui traitent des auteurs (noms, affiliations...)",
         "EZS_METRICS": true,
-        "EZS_CONCURRENCY": 4,
+        "EZS_CONCURRENCY": 2,
         "EZS_CONTINUE_DELAY": 60,
         "EZS_NSHARDS": 32,
         "EZS_CACHE": true,
         "EZS_VERBOSE": false,
         "NODE_OPTIONS": "--max_old_space_size=1024",
         "NODE_ENV": "production",
+        "NODE_USE_ENV_PROXY": 1,
         "ORCID_CLIENT_ID" : "ORCID_CLIENT_ID",
         "ORCID_SECRET" : "ORCID_SECRET"
     }

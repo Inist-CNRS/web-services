@@ -3,11 +3,12 @@
         "EZS_TITLE": "ezs-saxon server",
         "EZS_DESCRIPTION": "Web services",
         "EZS_METRICS": true,
-        "EZS_CONCURRENCY": 4,
+        "EZS_CONCURRENCY": 2,
         "EZS_CONTINUE_DELAY": 60,
         "EZS_NSHARDS": 32,
         "EZS_CACHE": true,
         "NODE_OPTIONS": "--max_old_space_size=1024",
-        "NODE_ENV": "production"
+        "NODE_ENV": "production",
+        "NODE_USE_ENV_PROXY": 1
     }
 }

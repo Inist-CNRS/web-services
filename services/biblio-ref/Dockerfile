@@ -1,5 +1,10 @@
 # syntax=docker/dockerfile:1.2
-FROM cnrsinist/ezs-python-server:py3.9-no24-1.0.14
+FROM cnrsinist/ezs-python-server:py3.10-no24-2.0.6
+
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends curl=8.14.1-2+deb13u7 && \
+    apt-get clean && \
+    rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
 # Install all python dependencies
@@ -15,9 +20,7 @@ WORKDIR /app/public
 COPY --chown=daemon:daemon . /app/public
 COPY --chown=daemon:daemon ./config.json /app/config.json
 
-# Download the list of annulled papers from PPS + process it
-RUN curl -go /tmp/pps.csv 'https://dbrech.irit.fr/pls/apex/f?p=9999:300::IR[allproblematicpapers]_CSV'
-RUN awk -F '","' 'index($1,"annulled") {print $2}' /tmp/pps.csv > /app/public/v1/annulled.csv && \
-    rm /tmp/pps.csv && \
-    python v1/csv2pickle.py v1/annulled.csv && \
-    rm /app/public/v1/annulled.csv
+# # Download the list of annulled papers from PPS + process it
+# RUN curl -go /tmp/pps.csv 'https://dbrech.irit.fr/pls/apex/f?p=9999:300::IR[allproblematicpapers]_CSV' && \
+#     python v1/csv2pickle.py /tmp/pps.csv && \
+#     rm /tmp/pps.csv
