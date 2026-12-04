@@ -1,4 +1,4 @@
-# ws-rag-tools@0.4.0
+# ws-rag-tools@0.5.0
 
 # Pipeline RAG conversationnel (ISTEX / iLaaS)
 
