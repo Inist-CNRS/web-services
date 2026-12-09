@@ -12,7 +12,7 @@ import os
 
 
 API_KEY = os.getenv("ILAAS_API_KEY")
-MODEL_NAME = "gemma-4-31b"
+MODEL_NAME = "qwen-3.8-27b"
 MAX_RETRIES = 4
 RETRY_DELAY = 2
 BATCH_SIZE = 32

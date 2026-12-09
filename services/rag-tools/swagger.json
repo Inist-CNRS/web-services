@@ -3,7 +3,7 @@
     "info": {
         "title": "rag-tools - Ws to generate embeddings and use those for rag",
         "description": "Ws to generate embeddings and use those for rag",
-        "version": "0.5.0",
+        "version": "0.5.2",
         "termsOfService": "https://services.istex.fr/",
         "contact": {
             "name": "Inist-CNRS",
@@ -15,7 +15,7 @@
             "x-comment": "Will be automatically completed by the ezs server."
         },
         {
-            "url": "http://vptdmservices.intra.inist.fr:49472/",
+            "url": "http://vptdmservices.intra.inist.fr:49473/",
             "description": "Latest version for production",
             "x-profil": "Standard"
         }
