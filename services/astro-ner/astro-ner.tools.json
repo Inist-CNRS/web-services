@@ -1,0 +1,21 @@
+{
+  "tools": [
+    {
+      "name": "astro_ner_tagger",
+      "description": "Recherche d'entités en astronomie\n\nReconnait des entités nommées en astronomie\n\nExemple de `value` en entrée : \"V643 Orionis is a binary star system located in the Orion constellation, offering valuable insightsinto stellar evolution.\"\n\nExemple de `value` en sortie : {\"Etoiles_binaires_(et_pulsars)\": [\"V643 Orionis\"], \"Constellations\": [\"Orion\"]}",
+      "url": "https://astro-ner.services.istex.fr/v1/tagger",
+      "timeout": 120,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "value"
+        ]
+      }
+    }
+  ]
+}
