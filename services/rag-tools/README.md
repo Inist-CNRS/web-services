@@ -1,11 +1,9 @@
-# ws-rag-tools@0.5.2
-
 # Pipeline RAG conversationnel (ISTEX / iLaaS)
 
 Pipeline RAG (Retrieval-Augmented Generation) sur un corpus d'articles scientifiques au format ISTEX. Il est composé de **microservices Python** indépendants, chacun lisant du NDJSON sur `stdin` et écrivant du NDJSON sur `stdout`. Un serveur externe les expose en HTTP.
 
 - **Stockage vectoriel** : MongoDB Atlas (`$vectorSearch`)
-- **LLM** : `gemma-4-31b` par défaut via l'API iLaaS (`https://llm.ilaas.fr/v1/chat/completions`)
+- **LLM** : `qwen-3.8-27b` par défaut via l'API iLaaS (`https://llm.ilaas.fr/v1/chat/completions`)
 - **Embedding** : `BAAI/bge-m3`, en local (CPU) ou via l'API iLaaS
 - **Deux modes de gestion de l'historique** : explicite (liste de tours) ou par **session** (token)
 
@@ -112,12 +110,14 @@ Tous les scripts LLM chargent `v1/prompt.json` (chemin relatif au répertoire de
 | `rerank_template` | rerank | `{question}`, `{documents}`, `{top_n}` |
 | `rag_template` | rag | `{question}`, `{documents}`, `{historique}` |
 | `definition_extraction_template` | rag (`-p definition`) | `{question}`, `{documents}`, `{historique}` |
+| `followup_phrases` | rag, rag-session | liste de phrases (pas de template) |
+| `followup_phrases_no_answer` | rag, rag-session | liste de phrases (pas de template) |
 
 ### Paramètres communs des scripts LLM
 
 | Paramètre | Valeur |
 |---|---|
-| `MODEL_NAME` | `gemma-4-31b` |
+| `MODEL_NAME` | `qwen-3.8-27b` |
 | `MAX_RETRIES` | 4 (délai `RETRY_DELAY * tentative`, base 2 s) |
 | `BATCH_SIZE` | 32 |
 | Timeout HTTP | 60 s |
@@ -277,11 +277,36 @@ Génère la réponse finale à partir des documents retenus.
   "question": "...",
   "documents": [...],
   "historique": [...],
-  "answer": "Réponse avec citations [doi:10.xxx#chunk1]"
+  "answer": "Réponse avec citations [doi:10.xxx#chunk1]",
+  "answered": true,
+  "followup": "Ai-je répondu à votre question ? Souhaitez-vous plus de précisions à ce sujet ?"
 }}
 ```
 
-**Comportement** : chaque document est introduit dans le prompt avec son `id` comme étiquette (`--- doi:10.xxx#chunk1 ---`) et ses métadonnées. Le LLM cite donc ses sources au format `[IDENTIFIANT]` (l'`id` du chunk, pas un numéro de position). Le service **ne modifie pas l'historique** : c'est à l'appelant d'y ajouter le tour.
+| Champ de sortie | Description |
+|---|---|
+| `answer` | Réponse du LLM. Elle ne contient ni la balise interne d'absence de réponse (retirée par le service) ni la phrase de relance. Si les documents ne permettent pas de répondre, elle ne contient qu'une courte explication ; elle vaut `Error` si l'appel au LLM a échoué |
+| `answered` | Booléen : `true` si une réponse a été donnée à partir des documents ; `false` si les documents ne permettent pas de répondre, si la réponse est vide ou si l'appel au LLM a échoué. C'est le signal destiné au front |
+| `followup` | Phrase de relance à afficher après la réponse. Absent si l'appel au LLM a échoué |
+
+**Comportement** : chaque document est introduit dans le prompt avec son `id` comme étiquette (`--- doi:10.xxx#chunk1 ---`) et ses métadonnées. Le LLM cite donc ses sources au format `[IDENTIFIANT]` (l'`id` du chunk, pas un numéro de position). Le service **ne modifie pas l'historique** : c'est à l'appelant d'y ajouter le tour. Les prompts demandent de répondre **dans la langue de la question** (et non celle des documents), sauf demande explicite de l'utilisateur ; les identifiants de documents et la balise interne ne sont jamais traduits.
+
+#### Balise d'absence de réponse et champ `answered`
+
+Les prompts `rag_template` et `definition_extraction_template` demandent au LLM de **commencer sa réponse par la balise `<<AUCUNE_REPONSE>>`** lorsque les documents ne permettent pas de répondre. Pour `definition`, ce n'est le cas que lorsqu'aucune définition ne peut être construite (ni depuis les documents, ni depuis des connaissances générales fiables) : une définition partielle ou complétée n'est pas signalée.
+
+L'API du LLM ne fournit aucun score indiquant si une réponse a été trouvée : c'est donc le LLM qui écrit la balise, et le service qui la détecte. `answered` vaut `false` si la balise est présente (n'importe où dans la réponse du LLM), si la réponse est vide ou si l'appel au LLM a échoué. **La balise est ensuite retirée de `answer`** : c'est un signal interne, l'utilisateur ne la voit jamais, et le front s'appuie sur `answered`.
+
+> La détection dépend du respect de la consigne par le LLM : il peut oublier la balise ou l'écrire à tort. À vérifier sur des questions hors corpus et sur des questions avec réponse.
+
+#### Phrase de relance (`followup`)
+
+Une phrase est tirée au hasard dans `prompt.json`, pour inciter l'utilisateur à poursuivre l'échange :
+- `answered` vaut `true` : liste `followup_phrases` (par exemple « Ai-je répondu à votre question ? ... »).
+- `answered` vaut `false` : liste `followup_phrases_no_answer` (invitation à reformuler ou à préciser la question).
+- appel au LLM échoué : aucune phrase, le champ est absent.
+
+C'est à **l'interface** d'afficher `followup` à la suite de `answer`. Le champ est volontairement séparé : `answer` reste propre pour l'historique des sessions, l'évaluation Ragas et l'extraction des citations. Les deux listes sont modifiables dans `prompt.json`, mais le service doit être redémarré (ou l'image reconstruite) pour les prendre en compte. Au démarrage, une liste absente, vide ou mal formée provoque une erreur.
 
 ---
 
@@ -325,10 +350,12 @@ Sortie :
 Entrée : `{"question": "...", "documents": [...], "historique": "<token ou vide>"}`
 Sortie :
 ```json
-{"id": "q1", "value": {"question": "...", "documents": [...], "token": "3f2a9c...", "answer": "..."}}
+{"id": "q1", "value": {"question": "...", "documents": [...], "token": "3f2a9c...", "answer": "...", "answered": true, "followup": "..."}}
 ```
 
-Après génération, il écrit `historique + [{"role":"user","content":question}, {"role":"assistant","content":answer}]` dans `/tmp/<token>/<token>.json`. C'est le seul endroit où la question d'origine et la réponse finale sont connues ensemble.
+`answer`, `answered` et `followup` ont le même sens que pour `rag` (voir [4.6](#46-ragpy--v1rag)).
+
+Après génération, il écrit `historique + [{"role":"user","content":question}, {"role":"assistant","content":answer}]` dans `/tmp/<token>/<token>.json`. C'est le seul endroit où la question d'origine et la réponse finale sont connues ensemble. L'historique enregistre `answer` (déjà sans la balise) et **sans la phrase de relance** : sinon le LLM la verrait dans l'historique aux tours suivants et risquerait de la recopier.
 
 > `embedding.py`, `embedding-api.py` et `rerank.py` n'ont **pas** de variante session : ils n'ont jamais eu de champ `historique`.
 
@@ -445,7 +472,7 @@ Exemple de fichier de session (`/tmp/<token>/<token>.json`) :
 | Qui met à jour l'historique | l'appelant, après `rag` | `rag-session`, automatiquement |
 | Sortie classification | `"rag"` ou `"definition"` | `{"type": ..., "token": ...}` |
 | Sortie reformulation | chaîne | `{"question": ..., "token": ...}` |
-| Sortie génération | `{question, documents, historique, answer}` | `{question, documents, token, answer}` |
+| Sortie génération | `{question, documents, historique, answer, answered, followup}` | `{question, documents, token, answer, answered, followup}` |
 | Scripts spécifiques | `classification`, `reformulate`, `rag` | `classification-session`, `reformulate-session`, `rag-session` |
 | Scripts communs | `embedding`, `embedding-api`, `rerank` | `embedding`, `embedding-api`, `rerank` |
 | Routes HTTP | `/v1/classification`, `/v1/reformulate`, `/v1/rag` | `/v1/classification-session`, `/v1/reformulate-session`, `/v1/rag-session` |
@@ -462,4 +489,6 @@ Les deux jeux de scripts peuvent coexister sur le même serveur. Il ne faut pas 
 - **`classification` et `max_tokens=20`** : si le modèle produit du `reasoning_content`, les tokens peuvent être épuisés avant la réponse, ce qui provoque un repli permanent sur `rag`. À vérifier dans les logs.
 - **`embedding-api.py`** : un document dont l'embedding échoue est ignoré, ce qui crée un décalage entre entrées et sorties.
 - **Sessions** : pas de nettoyage automatique de `/tmp/<token>/`. Prévoir une purge (cron, TTL) si le service tourne durablement.
+- **Balise et `answered`** : la détection repose sur le LLM. Un modèle peut oublier la balise ou l'écrire à tort ; teste sur des questions hors corpus et avec réponse après tout changement de modèle ou de prompt. Ne pas utiliser d'accolades `{}` dans `prompt.json` en dehors des variables du template (le formatage Python les interprète).
+- **Phrase de relance** : `followup` n'est visible que si l'interface l'affiche. Elle est absente quand l'appel au LLM a échoué.
 - **Citations** : la réponse cite les sources via l'`id` des chunks. Les `id` doivent donc être uniques et stables.

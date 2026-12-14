@@ -5,6 +5,7 @@ import json
 import time
 import requests
 import os
+import random
 
 # ==============================
 # Configuration
@@ -20,6 +21,15 @@ BATCH_SIZE = 32
 PROMPT_PATH = "v1/prompt.json"
 PROMPT_ID_RAG = "rag_template"
 PROMPT_ID_DEFINITION = "definition_extraction_template"
+PROMPT_ID_FOLLOWUP = "followup_phrases"
+PROMPT_ID_FOLLOWUP_NO_ANSWER = "followup_phrases_no_answer"
+
+# Balise écrite par le LLM, au tout début de sa réponse, lorsque les documents
+# ne permettent pas de répondre (voir les prompts rag_template et
+# definition_extraction_template dans prompt.json). Elle sert uniquement à
+# calculer le champ booléen "answered" : elle est retirée de "answer" avant
+# l'envoi, l'utilisateur ne la voit jamais.
+NO_ANSWER_TAG = "<<AUCUNE_REPONSE>>"
 
 NO_HISTORY_TEXT = "Aucun historique de conversation disponible."
 
@@ -61,6 +71,28 @@ def load_prompt(prompt_id):
 
 
 PROMPT_TEMPLATE = load_prompt(prompt_id)
+
+
+def load_phrases(prompt_id):
+    """Charge une liste de phrases de relance depuis prompt.json.
+    Échoue au démarrage (plutôt qu'au premier appel) si la liste est absente,
+    vide ou mal formée."""
+    phrases = load_prompt(prompt_id)
+
+    if (
+        not isinstance(phrases, list)
+        or not phrases
+        or not all(isinstance(p, str) and p.strip() for p in phrases)
+    ):
+        raise ValueError(
+            f"Prompt {prompt_id} doit être une liste non vide de phrases"
+        )
+
+    return phrases
+
+
+FOLLOWUP_PHRASES = load_phrases(PROMPT_ID_FOLLOWUP)
+FOLLOWUP_PHRASES_NO_ANSWER = load_phrases(PROMPT_ID_FOLLOWUP_NO_ANSWER)
 
 # ==============================
 # Appel LLM
@@ -244,6 +276,44 @@ def build_prompt(question, documents, historique):
 
 
 # ==============================
+# Réponse trouvée ? Phrase de relance
+# ==============================
+
+def is_answered(answer: str) -> bool:
+    """
+    True si le LLM a répondu à partir des documents.
+    False si la balise d'absence de réponse est présente, si la réponse est
+    vide, ou si l'appel au LLM a échoué ("Error").
+    """
+    if not answer or not answer.strip() or answer == "Error":
+        return False
+
+    return NO_ANSWER_TAG not in answer
+
+
+def pick_followup(answer: str, answered: bool):
+    """
+    Renvoie une phrase de relance tirée au hasard, ou None si l'appel au LLM
+    a échoué (relancer l'échange sur un message d'erreur n'a pas de sens).
+    La liste dépend de `answered` : relance classique si une réponse a été
+    donnée, invitation à reformuler sinon.
+    """
+    if not answer or not answer.strip() or answer == "Error":
+        return None
+
+    phrases = FOLLOWUP_PHRASES if answered else FOLLOWUP_PHRASES_NO_ANSWER
+    return random.choice(phrases)
+
+
+def strip_no_answer_tag(answer: str) -> str:
+    """Retire la balise technique d'une réponse."""
+    if NO_ANSWER_TAG not in answer:
+        return answer
+
+    return answer.replace(NO_ANSWER_TAG, "").strip()
+
+
+# ==============================
 # Traitement batch
 # ==============================
 
@@ -263,15 +333,28 @@ def process_batch(batch):
         )
 
         answer = call_llm(prompt)
+        answered = is_answered(answer)
+        followup = pick_followup(answer, answered)
+
+        # La balise a servi à détecter l'absence de réponse : on la retire du
+        # texte renvoyé, "answered" suffit au front.
+        answer = strip_no_answer_tag(answer)
+
+        value = {
+            "question": question,
+            "documents": documents,
+            "historique": historique,
+            "answer": answer,
+            "answered": answered
+        }
+
+        # Absent si l'appel au LLM a échoué
+        if followup:
+            value["followup"] = followup
 
         output = {
             "id": item["id"],
-            "value": {
-                "question": question,
-                "documents": documents,
-                "historique": historique,
-                "answer": answer
-            }
+            "value": value
         }
 
         sys.stdout.write(
