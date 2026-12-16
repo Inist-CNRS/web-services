@@ -110,8 +110,6 @@ Tous les scripts LLM chargent `v1/prompt.json` (chemin relatif au répertoire de
 | `rerank_template` | rerank | `{question}`, `{documents}`, `{top_n}` |
 | `rag_template` | rag | `{question}`, `{documents}`, `{historique}` |
 | `definition_extraction_template` | rag (`-p definition`) | `{question}`, `{documents}`, `{historique}` |
-| `followup_phrases` | rag, rag-session | liste de phrases (pas de template) |
-| `followup_phrases_no_answer` | rag, rag-session | liste de phrases (pas de template) |
 
 ### Paramètres communs des scripts LLM
 
@@ -176,6 +174,7 @@ Reformule la question en résolvant les références à l'historique (« et pour
 **Comportement**
 - Historique vide : **aucun appel LLM**, la question est renvoyée telle quelle.
 - Échec du LLM : repli sur la question d'origine.
+- Une **réponse brève à la dernière proposition de l'assistant** (« oui », « d'accord », « vas-y »...) est reformulée en demande explicite à partir de cette proposition, qui se trouve à la fin du dernier tour de l'assistant dans l'historique (c'est là que la phrase de relance est enregistrée). Un simple remerciement (« merci ») est renvoyé tel quel.
 
 ---
 
@@ -285,9 +284,9 @@ Génère la réponse finale à partir des documents retenus.
 
 | Champ de sortie | Description |
 |---|---|
-| `answer` | Réponse du LLM. Elle ne contient ni la balise interne d'absence de réponse (retirée par le service) ni la phrase de relance. Si les documents ne permettent pas de répondre, elle ne contient qu'une courte explication ; elle vaut `Error` si l'appel au LLM a échoué |
+| `answer` | Réponse du LLM. Elle ne contient ni la balise interne d'absence de réponse ni la phrase de relance (retirées par le service). Si les documents ne permettent pas de répondre, elle ne contient qu'une courte explication ; elle vaut `Error` si l'appel au LLM a échoué |
 | `answered` | Booléen : `true` si une réponse a été donnée à partir des documents ; `false` si les documents ne permettent pas de répondre, si la réponse est vide ou si l'appel au LLM a échoué. C'est le signal destiné au front |
-| `followup` | Phrase de relance à afficher après la réponse. Absent si l'appel au LLM a échoué |
+| `followup` | Phrase de relance à afficher après la réponse, écrite par le LLM dans la langue de la question. Absente si le LLM n'en a pas écrit ou si l'appel au LLM a échoué |
 
 **Comportement** : chaque document est introduit dans le prompt avec son `id` comme étiquette (`--- doi:10.xxx#chunk1 ---`) et ses métadonnées. Le LLM cite donc ses sources au format `[IDENTIFIANT]` (l'`id` du chunk, pas un numéro de position). Le service **ne modifie pas l'historique** : c'est à l'appelant d'y ajouter le tour. Les prompts demandent de répondre **dans la langue de la question** (et non celle des documents), sauf demande explicite de l'utilisateur ; les identifiants de documents et la balise interne ne sont jamais traduits.
 
@@ -301,14 +300,20 @@ L'API du LLM ne fournit aucun score indiquant si une réponse a été trouvée :
 
 #### Phrase de relance (`followup`)
 
-Une phrase est tirée au hasard dans `prompt.json`, pour inciter l'utilisateur à poursuivre l'échange :
-- `answered` vaut `true` : liste `followup_phrases` (par exemple « Ai-je répondu à votre question ? ... »).
-- `answered` vaut `false` : liste `followup_phrases_no_answer` (invitation à reformuler ou à préciser la question).
-- appel au LLM échoué : aucune phrase, le champ est absent.
+Pour inciter l'utilisateur à poursuivre l'échange, le LLM termine sa réponse par une courte phrase de relance entourée des balises `<<FOLLOWUP>>` et `<<FIN_FOLLOWUP>>`, rédigée dans la langue de la question. Comme l'utilisateur peut y répondre (« oui »), le prompt impose :
+- **une seule piste concrète**, formulée pour une réponse par oui ou non (jamais « A ou B ») ;
+- si une réponse a été donnée : l'approfondissement d'un aspect précis déjà évoqué ; ni question de politesse (« Ai-je répondu à votre question ? »), ni formule vague (« un point en particulier ») ;
+- si les documents ne permettent pas de répondre : une invitation à reformuler ou préciser la question, sans question fermée.
 
-C'est à **l'interface** d'afficher `followup` à la suite de `answer`. Le champ est volontairement séparé : `answer` reste propre pour l'historique des sessions, l'évaluation Ragas et l'extraction des citations. Les deux listes sont modifiables dans `prompt.json`, mais le service doit être redémarré (ou l'image reconstruite) pour les prendre en compte. Au démarrage, une liste absente, vide ou mal formée provoque une erreur.
+Le prompt contient quelques exemples de style (en français et en anglais), avec la consigne de ne pas les recopier. Le service extrait le contenu des balises dans `followup` et les retire de `answer`. Si le LLM oublie la balise fermante, la phrase court jusqu'à la fin du texte ; s'il oublie la phrase, `followup` est absent.
 
----
+C'est à **l'interface** d'afficher `followup` à la suite de `answer`. Le champ est volontairement séparé : `answer` reste propre pour l'évaluation Ragas et l'extraction des citations.
+
+> **Important pour l'historique** : la relance est une proposition à laquelle l'utilisateur peut répondre. Elle doit donc figurer dans l'historique, sinon « oui » n'a plus de sens pour la reformulation ni pour la génération. Avec `rag` (sans session), **le front doit enregistrer le tour de l'assistant tel que l'utilisateur l'a vu** : `answer`, une ligne vide, puis `followup` (par exemple `{"role": "assistant", "content": answer + "\n\n" + followup}`), et renvoyer cet historique au tour suivant. Avec `rag-session`, c'est fait par le service.
+
+#### Réponses brèves
+
+Les prompts de génération indiquent aussi comment traiter un message qui répond à la dernière proposition de l'assistant (« oui », « vas-y ») : le LLM répond à cette proposition, qui se trouve à la fin du dernier tour de l'assistant. Un simple remerciement (« merci ») reçoit une brève formule de politesse, sans balise d'absence de réponse et sans phrase de relance.
 
 ### 4.7 Variantes `-session`
 
@@ -355,7 +360,7 @@ Sortie :
 
 `answer`, `answered` et `followup` ont le même sens que pour `rag` (voir [4.6](#46-ragpy--v1rag)).
 
-Après génération, il écrit `historique + [{"role":"user","content":question}, {"role":"assistant","content":answer}]` dans `/tmp/<token>/<token>.json`. C'est le seul endroit où la question d'origine et la réponse finale sont connues ensemble. L'historique enregistre `answer` (déjà sans la balise) et **sans la phrase de relance** : sinon le LLM la verrait dans l'historique aux tours suivants et risquerait de la recopier.
+Après génération, il écrit `historique + [{"role":"user","content":question}, {"role":"assistant","content":answer}]` dans `/tmp/<token>/<token>.json`. C'est le seul endroit où la question d'origine et la réponse finale sont connues ensemble. Le tour de l'assistant est enregistré **tel que l'utilisateur l'a vu** : `answer` (déjà sans balise), une ligne vide, puis `followup` s'il existe. La relance doit y figurer pour que l'utilisateur puisse y répondre (« oui ») au tour suivant.
 
 > `embedding.py`, `embedding-api.py` et `rerank.py` n'ont **pas** de variante session : ils n'ont jamais eu de champ `historique`.
 
@@ -396,7 +401,7 @@ historique = []                                        # liste en mémoire
 4. MongoDB $vectorSearch (vector)                      → documents candidats (par l'appelant)
 5. rerank           ← {question reformulée, documents, top_n}  → documents triés
 6. rag              ← {question, documents, historique}        → answer
-7. historique += [{"role":"user",...}, {"role":"assistant", "content": answer}]
+7. historique += [{"role":"user",...}, {"role":"assistant", "content": answer + "\n\n" + followup}]   # ce que l'utilisateur a vu
 ```
 
 Exemple d'appel d'un service (la route est préfixée par le serveur HTTP, par exemple `http://localhost:31976`) :
@@ -490,5 +495,6 @@ Les deux jeux de scripts peuvent coexister sur le même serveur. Il ne faut pas 
 - **`embedding-api.py`** : un document dont l'embedding échoue est ignoré, ce qui crée un décalage entre entrées et sorties.
 - **Sessions** : pas de nettoyage automatique de `/tmp/<token>/`. Prévoir une purge (cron, TTL) si le service tourne durablement.
 - **Balise et `answered`** : la détection repose sur le LLM. Un modèle peut oublier la balise ou l'écrire à tort ; teste sur des questions hors corpus et avec réponse après tout changement de modèle ou de prompt. Ne pas utiliser d'accolades `{}` dans `prompt.json` en dehors des variables du template (le formatage Python les interprète).
-- **Phrase de relance** : `followup` n'est visible que si l'interface l'affiche. Elle est absente quand l'appel au LLM a échoué.
+- **Phrase de relance** : `followup` n'est visible que si l'interface l'affiche, et le front doit la réinjecter dans l'historique qu'il renvoie (voir 4.6). Elle dépend du respect de la consigne par le LLM : elle peut manquer, ou ressembler à un exemple du prompt. Elle est absente quand l'appel au LLM a échoué.
+- **Messages sans recherche utile** : le pipeline traite chaque message comme une question. Un « merci » déclenche donc quand même une recherche (dont le résultat est ignoré par la génération). Un type `classification` dédié permettrait de l'éviter.
 - **Citations** : la réponse cite les sources via l'`id` des chunks. Les `id` doivent donc être uniques et stables.

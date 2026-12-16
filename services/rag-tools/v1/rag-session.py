@@ -5,7 +5,7 @@ import json
 import time
 import requests
 import os
-import random
+import re
 import uuid
 
 # ==============================
@@ -22,15 +22,25 @@ BATCH_SIZE = 32
 PROMPT_PATH = "v1/prompt.json"
 PROMPT_ID_RAG = "rag_template"
 PROMPT_ID_DEFINITION = "definition_extraction_template"
-PROMPT_ID_FOLLOWUP = "followup_phrases"
-PROMPT_ID_FOLLOWUP_NO_ANSWER = "followup_phrases_no_answer"
-
 # Balise écrite par le LLM, au tout début de sa réponse, lorsque les documents
 # ne permettent pas de répondre (voir les prompts rag_template et
 # definition_extraction_template dans prompt.json). Elle sert uniquement à
 # calculer le champ booléen "answered" : elle est retirée de "answer" avant
 # l'envoi, l'utilisateur ne la voit jamais.
 NO_ANSWER_TAG = "<<AUCUNE_REPONSE>>"
+
+# Balises entourant la phrase de relance, écrite par le LLM à la fin de sa
+# réponse, dans la langue de la question. Le contenu est extrait dans le champ
+# "followup" et les balises sont retirées de "answer".
+FOLLOWUP_OPEN_TAG = "<<FOLLOWUP>>"
+FOLLOWUP_CLOSE_TAG = "<<FIN_FOLLOWUP>>"
+# Tolère une balise fermante oubliée par le LLM : dans ce cas, la phrase de
+# relance court jusqu'à la fin du texte.
+FOLLOWUP_PATTERN = re.compile(
+    re.escape(FOLLOWUP_OPEN_TAG)
+    + r"(.*?)(?:" + re.escape(FOLLOWUP_CLOSE_TAG) + r"|$)",
+    re.DOTALL
+)
 
 NO_HISTORY_TEXT = "Aucun historique de conversation disponible."
 
@@ -75,27 +85,6 @@ def load_prompt(prompt_id):
 
 PROMPT_TEMPLATE = load_prompt(prompt_id)
 
-
-def load_phrases(prompt_id):
-    """Charge une liste de phrases de relance depuis prompt.json.
-    Échoue au démarrage (plutôt qu'au premier appel) si la liste est absente,
-    vide ou mal formée."""
-    phrases = load_prompt(prompt_id)
-
-    if (
-        not isinstance(phrases, list)
-        or not phrases
-        or not all(isinstance(p, str) and p.strip() for p in phrases)
-    ):
-        raise ValueError(
-            f"Prompt {prompt_id} doit être une liste non vide de phrases"
-        )
-
-    return phrases
-
-
-FOLLOWUP_PHRASES = load_phrases(PROMPT_ID_FOLLOWUP)
-FOLLOWUP_PHRASES_NO_ANSWER = load_phrases(PROMPT_ID_FOLLOWUP_NO_ANSWER)
 
 
 # ==============================
@@ -336,41 +325,59 @@ def build_prompt(question, documents, historique):
 
 
 # ==============================
-# Réponse trouvée ? Phrase de relance
+# Balises du LLM : réponse trouvée ? phrase de relance
 # ==============================
 
-def is_answered(answer: str) -> bool:
+def has_technical_tags(raw_answer: str) -> bool:
+    return (
+        NO_ANSWER_TAG in raw_answer
+        or FOLLOWUP_OPEN_TAG in raw_answer
+        or FOLLOWUP_CLOSE_TAG in raw_answer
+    )
+
+
+def clean_answer(raw_answer: str) -> str:
+    """Retire de la réponse du LLM toutes les balises techniques
+    (absence de réponse et phrase de relance)."""
+    if not has_technical_tags(raw_answer):
+        return raw_answer
+
+    cleaned = FOLLOWUP_PATTERN.sub("", raw_answer)
+    cleaned = cleaned.replace(FOLLOWUP_CLOSE_TAG, "")
+    cleaned = cleaned.replace(NO_ANSWER_TAG, "")
+
+    return cleaned.strip()
+
+
+def is_answered(raw_answer: str) -> bool:
     """
     True si le LLM a répondu à partir des documents.
     False si la balise d'absence de réponse est présente, si la réponse est
-    vide, ou si l'appel au LLM a échoué ("Error").
+    vide (balises comprises) ou si l'appel au LLM a échoué ("Error").
     """
-    if not answer or not answer.strip() or answer == "Error":
+    if not raw_answer or raw_answer == "Error":
         return False
 
-    return NO_ANSWER_TAG not in answer
+    if NO_ANSWER_TAG in raw_answer:
+        return False
+
+    return bool(clean_answer(raw_answer).strip())
 
 
-def pick_followup(answer: str, answered: bool):
+def extract_followup(raw_answer: str):
     """
-    Renvoie une phrase de relance tirée au hasard, ou None si l'appel au LLM
-    a échoué (relancer l'échange sur un message d'erreur n'a pas de sens).
-    La liste dépend de `answered` : relance classique si une réponse a été
-    donnée, invitation à reformuler sinon.
+    Renvoie la phrase de relance écrite par le LLM entre les balises
+    <<FOLLOWUP>> et <<FIN_FOLLOWUP>>, ou None s'il n'y en a pas (appel LLM
+    échoué, balise oubliée ou phrase vide).
     """
-    if not answer or not answer.strip() or answer == "Error":
+    if not raw_answer or raw_answer == "Error":
         return None
 
-    phrases = FOLLOWUP_PHRASES if answered else FOLLOWUP_PHRASES_NO_ANSWER
-    return random.choice(phrases)
+    match = FOLLOWUP_PATTERN.search(raw_answer)
+    if not match:
+        return None
 
-
-def strip_no_answer_tag(answer: str) -> str:
-    """Retire la balise technique d'une réponse."""
-    if NO_ANSWER_TAG not in answer:
-        return answer
-
-    return answer.replace(NO_ANSWER_TAG, "").strip()
+    return match.group(1).strip() or None
 
 
 # ==============================
@@ -392,25 +399,33 @@ def process_batch(batch):
             historique
         )
 
-        answer = call_llm(prompt)
-        answered = is_answered(answer)
-        followup = pick_followup(answer, answered)
+        raw_answer = call_llm(prompt)
+        answered = is_answered(raw_answer)
+        followup = extract_followup(raw_answer)
 
-        # La balise a servi à détecter l'absence de réponse : on la retire du
-        # texte renvoyé et enregistré, "answered" suffit au front.
-        answer = strip_no_answer_tag(answer)
+        # Les balises techniques (absence de réponse, phrase de relance) ont
+        # servi à calculer "answered" et "followup" : elles sont retirées du
+        # texte renvoyé, "answered" et "followup" suffisent au front.
+        answer = clean_answer(raw_answer)
 
         # Seul ce script écrit l'historique : c'est ici que la question
         # originale et la réponse finale sont connues simultanément et
         # forment un tour de conversation complet à persister. Les autres
         # services (classification, reformulation) ne produisent que des
         # informations intermédiaires qui ne font pas partie de l'historique.
-        # L'historique ne contient ni la balise (retirée ci-dessus) ni la phrase de
-        # relance (followup) : le LLM ne les verra donc pas aux tours suivants et
-        # ne risquera pas de les recopier.
+        # L'historique contient ce que l'utilisateur a vu : la réponse suivie de la
+        # phrase de relance (followup). La relance est une vraie proposition à
+        # laquelle l'utilisateur peut répondre ("oui") : sans elle dans
+        # l'historique, ni la reformulation ni la génération ne sauraient à quoi
+        # il répond. La balise d'absence de réponse n'y figure pas (retirée
+        # ci-dessus).
+        assistant_turn = answer
+        if followup:
+            assistant_turn = f"{answer}\n\n{followup}" if answer else followup
+
         updated_historique = historique + [
             {"role": "user", "content": question},
-            {"role": "assistant", "content": answer},
+            {"role": "assistant", "content": assistant_turn},
         ]
         save_historique(token, updated_historique)
 
@@ -422,7 +437,7 @@ def process_batch(batch):
             "answered": answered
         }
 
-        # Absent si l'appel au LLM a échoué
+        # Absent si le LLM n'a pas écrit de phrase de relance (ou si l'appel a échoué)
         if followup:
             value["followup"] = followup
 

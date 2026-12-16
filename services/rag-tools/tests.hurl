@@ -72,6 +72,39 @@ jsonpath "$[0].value" not contains "Et Saturne, elle a les mêmes caractéristiq
 
 
 # ==============================
+# Reformulate - réponse brève à la relance de l'assistant
+# ==============================
+
+POST {{host}}/v1/reformulate
+content-type: application/json
+[
+	{
+		"id": "reformulate_002",
+		"value": {
+			"question": "Oui",
+			"historique": [
+				{
+					"role": "user",
+					"content": "Qu'est-ce que la bibliométrie ?"
+				},
+				{
+					"role": "assistant",
+					"content": "La bibliométrie applique des méthodes statistiques aux publications scientifiques [doi:10.1000/exemple1#chunk0].\n\nSouhaitez-vous que je détaille la différence avec la scientométrie ?"
+				}
+			]
+		}
+	}
+]
+
+HTTP 200
+Content-Type: application/json
+[Asserts]
+jsonpath "$[0].id" == "reformulate_002"
+jsonpath "$[0].value" contains "scientométrie"
+jsonpath "$[0].value" != "Oui"
+
+
+# ==============================
 # Rerank
 # ==============================
 
@@ -158,6 +191,8 @@ jsonpath "$[0].value.answer" contains "Mammeri"
 jsonpath "$[0].value.answer" contains "Journal of Antimicrobial Chemotherapy"
 jsonpath "$[0].value.answer" contains "[doi:10.1093/jac/dkm227#abstract]"
 jsonpath "$[0].value.answer" not contains "<<AUCUNE_REPONSE>>"
+jsonpath "$[0].value.answer" not contains "<<FOLLOWUP>>"
+jsonpath "$[0].value.answer" not contains "<<FIN_FOLLOWUP>>"
 jsonpath "$[0].value.answered" == true
 jsonpath "$[0].value.followup" isString
 
@@ -197,6 +232,8 @@ Content-Type: application/json
 [Asserts]
 jsonpath "$[0].id" == "rag_002"
 jsonpath "$[0].value.answer" not contains "<<AUCUNE_REPONSE>>"
+jsonpath "$[0].value.answer" not contains "<<FOLLOWUP>>"
+jsonpath "$[0].value.answer" not contains "<<FIN_FOLLOWUP>>"
 jsonpath "$[0].value.answered" == false
 jsonpath "$[0].value.followup" isString
 
@@ -236,5 +273,7 @@ jsonpath "$[0].id" == "rag_session_001"
 jsonpath "$[0].value.token" isString
 jsonpath "$[0].value.answer" contains "Mammeri"
 jsonpath "$[0].value.answer" not contains "<<AUCUNE_REPONSE>>"
+jsonpath "$[0].value.answer" not contains "<<FOLLOWUP>>"
+jsonpath "$[0].value.answer" not contains "<<FIN_FOLLOWUP>>"
 jsonpath "$[0].value.answered" == true
 jsonpath "$[0].value.followup" isString
