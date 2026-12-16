@@ -27,7 +27,7 @@ ENV NUMBA_CACHE_DIR=/tmp/numba_cache
 RUN uv pip install --system --no-cache --no-build-isolation \
     --index-url https://download.pytorch.org/whl/cpu \
     --extra-index-url https://pypi.org/simple \
-    sentence-transformers==2.2.2 \
+    sentence-transformers==3.3.1 \
     huggingface_hub==0.23.2 \
     scikit-learn==1.4.1.post1 \
     umap-learn==0.5.7 \

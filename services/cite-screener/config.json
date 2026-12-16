@@ -1,0 +1,19 @@
+{
+    "environnement": {
+        "EZS_TITLE": "Extraction du contexte des citations",
+        "EZS_DESCRIPTION": "Pour un article donné (ou un de ses identifiants, selon la route), extrait les citations et donne la pertinence de la citation en fonction de la similarité sémantique entre le contexte d'une citation et le résumé de l'article cité.",
+        "EZS_METRICS": true,
+        "EZS_CONCURRENCY": 1,
+        "EZS_CONTINUE_DELAY": 60,
+        "EZS_NSHARDS": 32,
+        "EZS_CACHE": true,
+        "EZS_VERBOSE": false,
+        "NODE_OPTIONS": "--max_old_space_size=1024",
+        "NODE_ENV": "production",
+        "NODE_USE_ENV_PROXY": 1,
+        "NCBI_API_KEY": "",
+        "CROSSREF_API_KEY": "",
+        "METHOD": "sbert",
+        "GROBID_API_URL": "",
+    }
+}

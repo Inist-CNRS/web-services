@@ -32,6 +32,7 @@ All contributing instructions are in [CONTRIBUTING](CONTRIBUTING.md).
 - [biblio-ref](./services/biblio-ref) [![Docker Pulls](https://img.shields.io/docker/pulls/cnrsinist/ws-biblio-ref.svg)](https://hub.docker.com/r/cnrsinist/ws-biblio-ref/)
 - [biblio-tools](./services/biblio-tools) [![Docker Pulls](https://img.shields.io/docker/pulls/cnrsinist/ws-biblio-tools.svg)](https://hub.docker.com/r/cnrsinist/ws-biblio-tools/)
 - [chem-ner](./services/chem-ner) [![Docker Pulls](https://img.shields.io/docker/pulls/cnrsinist/ws-chem-ner.svg)](https://hub.docker.com/r/cnrsinist/ws-chem-ner/)
+- [cite-screener](./services/cite-screener) [![Docker Pulls](https://img.shields.io/docker/pulls/cnrsinist/ws-cite-screener.svg)](https://hub.docker.com/r/cnrsinist/ws-cite-screener/)
 - [coara-tools](./services/coara-tools) [![Docker Pulls](https://img.shields.io/docker/pulls/cnrsinist/ws-coara-tools.svg)](https://hub.docker.com/r/cnrsinist/ws-coara-tools/)
 - [data-computer](./services/data-computer) [![Docker Pulls](https://img.shields.io/docker/pulls/cnrsinist/ws-data-computer.svg)](https://hub.docker.com/r/cnrsinist/ws-data-computer/)
 - [data-corpussummarize](./services/data-corpussummarize) [![Docker Pulls](https://img.shields.io/docker/pulls/cnrsinist/ws-data-corpussummarize.svg)](https://hub.docker.com/r/cnrsinist/ws-data-corpussummarize/)

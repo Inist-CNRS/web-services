@@ -51,6 +51,7 @@
     "services/biblio-ref",
     "services/biblio-tools",
     "services/chem-ner",
+    "services/cite-screener",
     "services/coara-tools",
     "services/data-computer",
     "services/data-corpussummarize",
