@@ -1,133 +1,102 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-import json
+import os
 import sys
-import requests
+import json
+import traceback
+os.environ["TOKENIZERS_PARALLELISM"] = "false"
+
+import numpy as np
 from sentence_transformers import SentenceTransformer
 from sklearn.preprocessing import StandardScaler
 from sklearn.cluster import HDBSCAN
 import umap
-import os
-import numpy as np
-
-os.environ["TOKENIZERS_PARALLELISM"] = "false"
-model = SentenceTransformer('./v1/all-MiniLM-L6-v2')
 
 
 def center_reduce(matrix):
-    """
-    A function to center and reduce a given matrix using StandardScaler.
-    
-    Parameters:
-    matrix (array-like): The input matrix to be centered and reduced.
-    
-    Returns:
-    array-like: The centered and reduced matrix.
-    """
-    # center and reduce
     if matrix is None or len(matrix) == 0:
         return matrix
-    scaler = StandardScaler()
-    scaler.fit(matrix)
-    matrix_center_reduce = scaler.transform(matrix) 
-
-    return matrix_center_reduce
+    return StandardScaler().fit_transform(matrix)
 
 
-# # WS
-# Embedding
+model = SentenceTransformer('./v1/all-MiniLM-L6-v2')
+
 all_data = []
 for line in sys.stdin:
-    data = json.loads(line)
-    all_data.append(data)
+    line = json.loads(line)
+    all_data.append(line)
 
 len_data = len(all_data)
 
-texts = []
-indice_out_cluster = []
-for i in range(len_data):
-    # c.inc()
-    # push_to_gateway('jobs-metrics.daf.intra.inist.fr', job=job_name, registry=registry)
-
+kept_idx = []
+kept_texts = []
+for i, line in enumerate(all_data):
     try:
-        line = all_data[i]
-        
-        if "value" in line:
-            value = line["value"]
-            
-            if isinstance(value, list):
-                to_embedded = " ".join(value)
-                if len(to_embedded.replace(" ", "")) < 4:
-                    indice_out_cluster.append(i)
-                    continue
-                texts.append(model.encode(to_embedded))
-                
-            elif isinstance(value, str):
-                if len(value) < 4:
-                    indice_out_cluster.append(i)
-                    continue
-                texts.append(model.encode(value))
-                
-            else:
-                indice_out_cluster.append(i)
-                
+        value = line.get("value") if isinstance(line, dict) else None
+        if isinstance(value, list):
+            text = " ".join(str(v) for v in value)
+            ok = len(text.replace(" ", "")) >= 4
+        elif isinstance(value, str):
+            text = value
+            ok = len(text) >= 4
         else:
-            indice_out_cluster.append(i)
-
+            ok = False
+        if ok:
+            kept_idx.append(i)
+            kept_texts.append(text)
     except Exception:
-        indice_out_cluster.append(i)
+        pass
 
-if len(texts) < 2:
-    indice_out_cluster = [i for i in range(len_data)]
-else:
-    texts = np.array(texts)
+labels = None  # None => tout en "no_abstract"
 
-    # Dimension reduction
-    umap_model = umap.UMAP(
-        n_neighbors=max(10, min(30, int(len_data/20))),
-        n_components=2,
-        metric='cosine',
-        min_dist=0.0,
-        random_state=42,
-        n_jobs=1)
-
+if len(kept_texts) >= 2:
     try:
-        reduced_embeddings = umap_model.fit_transform(texts)
-    except Exception as e:
-        sys.stderr.write(f"Error in noiseDetect while UMAP processing : {e}")
-        reduced_embeddings = center_reduce(texts)
+        embeddings = model.encode(
+            kept_texts, batch_size=64, show_progress_bar=False
+        )
+        embeddings = np.asarray(embeddings)
 
-    # HDBSCAN with scikit-learn
-    clusterer = HDBSCAN(
-        algorithm='auto',
-        metric='euclidean',
-        min_cluster_size=2,
-        cluster_selection_epsilon=0,
-        min_samples=2,
-        cluster_selection_method="eom",
-        n_jobs=-1) 
+        # UMAP
+        try:
+            reduced = umap.UMAP(
+                n_neighbors=max(2, min(max(10, min(30, int(len_data / 20))),
+                                       len(kept_texts) - 1)),
+                n_components=2,
+                metric='cosine',
+                min_dist=0.0,
+                random_state=42,
+                n_jobs=1,
+            ).fit_transform(embeddings)
+        except Exception:
+            reduced = center_reduce(embeddings)
 
-    try:
-        clusterer.fit(reduced_embeddings)
-    except Exception as e:
-        sys.stderr.write(f"Error in noiseDetect while HDBSCAN processing : {e}")
-        indice_out_cluster = [i for i in range(len_data)]
+        # HDBSCAN
+        clusterer = HDBSCAN(
+            algorithm='auto',
+            metric='euclidean',
+            min_cluster_size=2,
+            cluster_selection_epsilon=0,
+            min_samples=2,
+            cluster_selection_method="eom",
+            n_jobs=2,
+        )
+        clusterer.fit(reduced)
+        labels = clusterer.labels_
+        n_clusters = len(set(labels)) - (1 if -1 in labels else 0)
+    except Exception:
+        labels = None
+
+# Sortie
+label_by_idx = {}
+if labels is not None:
+    label_by_idx = {idx: int(lab) for idx, lab in zip(kept_idx, labels)}
 
 
-# extract infos
-res = []
-indice_in_cluster = 0
-text_output = ""
-for i in range(len_data):
-    line = all_data[i]
-    if i in indice_out_cluster:
+for i, line in enumerate(all_data):
+    if i not in label_by_idx:
         line["value"] = "no_abstract"
+    elif label_by_idx[i] == -1:
+        line["value"] = "noise"
     else:
-        if clusterer.labels_[indice_in_cluster] == -1:
-            line["value"] = "noise"
-        else:
-            line["value"] = "relevant"
-        # Increment only if the row isn't noise (they aren't count in "clusterer model")
-        indice_in_cluster += 1
-    sys.stdout.write(json.dumps(line))
-    sys.stdout.write("\n")
+        line["value"] = "relevant"
+    sys.stdout.write(json.dumps(line, ensure_ascii=False) + "\n")
