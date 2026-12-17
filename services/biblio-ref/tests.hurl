@@ -384,3 +384,51 @@ HTTP 200
         ]
     }
 }]
+
+
+
+
+POST {{host}}/v1/pps-and-notice?indent=true
+content-type: application/json
+[
+  {
+    "value": "10.11591/ijeecs.v23.i3.pp1748-1760"
+  },
+  {
+    "value": "10.1111/coin.12508"
+  },
+  {
+    "value": "10.17762/msea.v70i2.13"
+  }
+]
+
+
+HTTP 200
+[{
+    "value": {
+        "tags": [
+            "suspect",
+            "tortured"
+        ],
+        "doi_retractation_notice": null
+    }
+},
+{
+    "value": {
+        "tags": [
+            "annulled",
+            "clayfeet",
+            "suspect",
+            "tortured"
+        ],
+        "doi_retractation_notice": "10.1111/coin.12674"
+    }
+},
+{
+    "value": {
+        "tags": [
+            "mathgen"
+        ],
+        "doi_retractation_notice": null
+    }
+}]

@@ -125,3 +125,21 @@ content-type: application/json
     ]
   }
 ]
+
+
+
+###
+# @name v1ppsAndNotice
+POST {{host}}/v1/pps-and-notice?indent=true
+content-type: application/json
+[
+  {
+    "value": "10.11591/ijeecs.v23.i3.pp1748-1760"
+  },
+  {
+    "value": "10.1111/coin.12508"
+  },
+  {
+    "value": "10.17762/msea.v70i2.13"
+  }
+]
