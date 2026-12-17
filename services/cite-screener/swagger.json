@@ -1,0 +1,33 @@
+{
+    "openapi": "3.0.0",
+    "info": {
+        "title": "cite-screener - Extraction du contexte des citations",
+        "description": "Pour un article donné (ou un de ses identifiants, selon la route), extrait les citations et donne la pertinence de la citation en fonction de la similarité sémantique entre le contexte d'une citation et le résumé de l'article cité.",
+        "version": "0.0.0",
+        "termsOfService": "https://services.istex.fr/",
+        "contact": {
+            "name": "Inist-CNRS",
+            "url": "https://www.inist.fr/nous-contacter/"
+        }
+    },
+    "servers": [
+        {
+            "x-comment": "Will be automatically completed by the ezs server."
+        },
+        {
+            "url": "http://vptdmservices.intra.inist.fr:49225/",
+            "description": "Latest version for production",
+            "#DISABLED#x-profil": "Standard"
+        }
+    ],
+    "tags": [
+        {
+            "name": "cite-screener",
+            "description": "Extraction du contexte des citations",
+            "externalDocs": {
+                "description": "Plus de documentation",
+                "url": "https://github.com/inist-cnrs/web-services/tree/main/services/cite-screener"
+            }
+        }
+    ]
+}
