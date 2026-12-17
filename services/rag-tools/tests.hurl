@@ -72,6 +72,39 @@ jsonpath "$[0].value" not contains "Et Saturne, elle a les mêmes caractéristiq
 
 
 # ==============================
+# Reformulate - réponse brève à la relance de l'assistant
+# ==============================
+
+POST {{host}}/v1/reformulate
+content-type: application/json
+[
+	{
+		"id": "reformulate_002",
+		"value": {
+			"question": "Oui",
+			"historique": [
+				{
+					"role": "user",
+					"content": "Qu'est-ce que la bibliométrie ?"
+				},
+				{
+					"role": "assistant",
+					"content": "La bibliométrie applique des méthodes statistiques aux publications scientifiques [doi:10.1000/exemple1#chunk0].\n\nSouhaitez-vous que je détaille la différence avec la scientométrie ?"
+				}
+			]
+		}
+	}
+]
+
+HTTP 200
+Content-Type: application/json
+[Asserts]
+jsonpath "$[0].id" == "reformulate_002"
+jsonpath "$[0].value" contains "scientométrie"
+jsonpath "$[0].value" != "Oui"
+
+
+# ==============================
 # Rerank
 # ==============================
 
@@ -157,3 +190,90 @@ jsonpath "$[0].id" == "rag_001"
 jsonpath "$[0].value.answer" contains "Mammeri"
 jsonpath "$[0].value.answer" contains "Journal of Antimicrobial Chemotherapy"
 jsonpath "$[0].value.answer" contains "[doi:10.1093/jac/dkm227#abstract]"
+jsonpath "$[0].value.answer" not contains "<<AUCUNE_REPONSE>>"
+jsonpath "$[0].value.answer" not contains "<<FOLLOWUP>>"
+jsonpath "$[0].value.answer" not contains "<<FIN_FOLLOWUP>>"
+jsonpath "$[0].value.answered" == true
+jsonpath "$[0].value.followup" isString
+
+
+# ==============================
+# RAG - documents ne permettant pas de répondre
+# (dépend du respect de la consigne de balise par le LLM)
+# ==============================
+
+POST {{host}}/v1/rag
+content-type: application/json
+[
+	{
+		"id": "rag_002",
+		"value": {
+			"question": "Quelle est la capitale de l'Australie ?",
+			"documents": [
+				{
+					"id": "doi:10.1093/jac/dkm227#abstract",
+					"text": "Objectives To characterize the naturally occurring expanded-spectrum β-lactamase from an Escherichia coli clinical isolate...",
+					"metadata": {
+						"titre": "Extension of the hydrolysis spectrum of AmpC β-lactamase of Escherichia coli due to amino acid insertion in the H-10 helix",
+						"auteurs": ["Hedi Mammeri", "Laurent Poirel", "Patrice Nordmann"],
+						"date_publication": "2007",
+						"journal": "Journal of Antimicrobial Chemotherapy",
+						"doi": "10.1093/jac/dkm227"
+					}
+				}
+			],
+			"historique": []
+		}
+	}
+]
+
+HTTP 200
+Content-Type: application/json
+[Asserts]
+jsonpath "$[0].id" == "rag_002"
+jsonpath "$[0].value.answer" not contains "<<AUCUNE_REPONSE>>"
+jsonpath "$[0].value.answer" not contains "<<FOLLOWUP>>"
+jsonpath "$[0].value.answer" not contains "<<FIN_FOLLOWUP>>"
+jsonpath "$[0].value.answered" == false
+jsonpath "$[0].value.followup" isString
+
+
+# ==============================
+# RAG session (sans token : une nouvelle session est créée)
+# ==============================
+
+POST {{host}}/v1/rag-session
+content-type: application/json
+[
+	{
+		"id": "rag_session_001",
+		"value": {
+			"question": "Qui sont les auteurs de l'article sur l'AmpC β-lactamase et dans quelle revue a-t-il été publié ?",
+			"documents": [
+				{
+					"id": "doi:10.1093/jac/dkm227#abstract",
+					"text": "Objectives To characterize the naturally occurring expanded-spectrum β-lactamase from an Escherichia coli clinical isolate...",
+					"metadata": {
+						"titre": "Extension of the hydrolysis spectrum of AmpC β-lactamase of Escherichia coli due to amino acid insertion in the H-10 helix",
+						"auteurs": ["Hedi Mammeri", "Laurent Poirel", "Patrice Nordmann"],
+						"date_publication": "2007",
+						"journal": "Journal of Antimicrobial Chemotherapy",
+						"doi": "10.1093/jac/dkm227"
+					}
+				}
+			]
+		}
+	}
+]
+
+HTTP 200
+Content-Type: application/json
+[Asserts]
+jsonpath "$[0].id" == "rag_session_001"
+jsonpath "$[0].value.token" isString
+jsonpath "$[0].value.answer" contains "Mammeri"
+jsonpath "$[0].value.answer" not contains "<<AUCUNE_REPONSE>>"
+jsonpath "$[0].value.answer" not contains "<<FOLLOWUP>>"
+jsonpath "$[0].value.answer" not contains "<<FIN_FOLLOWUP>>"
+jsonpath "$[0].value.answered" == true
+jsonpath "$[0].value.followup" isString
