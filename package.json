@@ -13,6 +13,7 @@
     "insert:description": "./bin/insert-description.sh",
     "insert:swagger:description": "./bin/insert-swagger-description.sh",
     "publish": "./bin/publish.sh",
+    "update:apt": "node bin/update-apt-versions.mjs",
     "update:images": "./bin/update-images.sh",
     "test": "echo \"Error: no test specified\" && exit 1",
     "test:local": "bin/test-service.sh local",
