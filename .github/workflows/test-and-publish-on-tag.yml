@@ -19,6 +19,12 @@ jobs:
         with:
           node-version: 24
 
+      - name: Check pinned apt versions
+        shell: bash
+        env:
+          REF_NAME: ${{ github.ref_name }}
+        run: bin/check-apt-pins.sh "$REF_NAME"
+
       - name: Install Hurl
         run: |
           curl --location --remote-name https://github.com/Orange-OpenSource/hurl/releases/download/8.0.1/hurl_8.0.1_amd64.deb

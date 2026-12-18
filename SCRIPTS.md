@@ -9,6 +9,7 @@ Available scripts:
 - insert:description
 - insert:swagger:description
 - publish
+- update:apt
 - update:images
 - test:local
 - test:remote
@@ -133,6 +134,52 @@ Publish all services:
 
 All services with a `swagger.json` containing an enabled `servers.url` (with a
 `standard` value for `x-profil`) are published.
+
+## update:apt
+
+Usage `npm run update:apt -- [--help | [--dry-run | --check] [path...]]`
+
+Required: nothing. Without `path`, every `Dockerfile` of `bases/`, `services/`,
+`template/` and `template-async/` is processed. A `path` is a `Dockerfile` or a
+directory containing one.
+
+Update the apt packages pinned in a `Dockerfile` (see
+[CONTRIBUTING.md](CONTRIBUTING.md)), so that each pin matches the version
+`apt-get install package` would install in the base image of the stage it
+belongs to.
+
+Pins age on their own: a security update changes the candidate version of a
+package even when the base image does not change, and any base image bump
+invalidates all of them.
+
+Each pin is resolved inside the base image of **its own stage**, so a
+multi-stage `Dockerfile` (a `dvc-files` stage on python, the service stage on
+`ezs-python-server`) is handled correctly. One container is started per
+distinct base image, so the first run pulls images and is slow.
+
+The script is idempotent: a pin is rewritten only when the candidate version
+differs.
+
+> **Note**: a pin whose package has no candidate version in the current
+> repository (a package removed from the distribution) is reported as
+> `unresolved` and left untouched, so that you can pick a replacement.
+
+### Parameters
+
+- `--dry-run`: show the pins that would be updated, write nothing.
+- `--check`: write nothing, exit with `1` when a pin is outdated, with `2` when
+  a pin cannot be resolved. Both workflows run it, through
+  [`bin/check-apt-pins.sh`](./bin/check-apt-pins.sh), before building an image.
+- `--help`: show the usage of the command.
+
+### Example
+
+```shell
+$ npm run update:apt -- --dry-run services/address-kit
+services/address-kit/Dockerfile:5  git  1:2.47.3-0+deb13u1 -> 1:2.47.3-0+deb13u4
+
+1 file(s), 1 pin(s) to update, 0 up to date, 0 unresolved
+```
 
 ## update:images
 
