@@ -145,3 +145,6 @@ window.onload = function() {
 EOF
 HTTP_CODE=$(cat "${CURL_OUTFILE}"; rm "${CURL_OUTFILE}")
 echo "${HTTP_CODE}"
+
+# generer le fichier tool unique à partir de ceux dans chaque web service puis le passer dans le curl en dessous + recuperer le fichier tool istex dans bases/mcp-server
+# curl --silent --user "${login}:${passw}" -T - "http://vpdaf.intra.inist.fr:35270/mcp-tools-1/data/config.json" --digest   --write-out "%{http_code}" --output /dev/null > "${CURL_OUTFILE}"
