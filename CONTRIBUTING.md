@@ -635,6 +635,13 @@ Il y a plusieurs images de base:
 > conflits avec les tags existants.
 
 > [!NOTE] 
+> Les versions des paquets `apt` sont épinglées dans les `Dockerfile`. Pour les
+> mettre à jour, utilisez le script dédié:
+> [`npm run update:apt`](./SCRIPTS.md#updateapt)  
+> Il résout chaque paquet dans l'image de base du *stage* auquel il appartient,
+> et ne réécrit un pin que si la version a changé.
+
+> [!NOTE] 
 > Lors de la mise à jour du système, il peut être utile de connaître un moyen
   simple de récupérer les dernières versions des paquets apt.  
 > Utiliser <https://packages.debian.org/{os_name}/{package_name}>, exemple:
