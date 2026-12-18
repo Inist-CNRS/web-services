@@ -18,6 +18,7 @@
 import { execFileSync } from "node:child_process";
 import { globSync } from "node:fs";
 import { readFileSync, writeFileSync } from "node:fs";
+import { pathToFileURL } from "node:url";
 
 const DEFAULT_GLOBS = [
     "bases/*/Dockerfile",
@@ -92,10 +93,15 @@ const splitInstructions = (text) => {
     for (const line of lines) {
         const raw = text.slice(line.start, line.end);
         const trimmed = raw.trim();
+        // Docker removes comment lines before joining continuations: they
+        // neither start nor end an instruction.
+        if (trimmed.startsWith("#")) {
+            continue;
+        }
         const continues = trimmed.endsWith("\\");
         if (current === null) {
-            // Comments and blank lines are never instruction starts
-            if (trimmed === "" || trimmed.startsWith("#")) {
+            // Blank lines are never instruction starts
+            if (trimmed === "") {
                 continue;
             }
             current = { start: line.start, end: line.end };
@@ -127,20 +133,35 @@ const splitInstructions = (text) => {
 const tokenize = (text, start, end) => {
     const tokens = [];
     let index = start;
+    // Docker strips a whole comment line before joining continuations, so a
+    // `#` line must never contribute tokens (nor fake pins) to the command.
+    let lineStart = true;
     while (index < end) {
         const char = text[index];
         if (char === "\\" && text[index + 1] === "\n") {
             index += 2;
+            lineStart = true;
             continue;
         }
         if (char === "\\" && text[index + 1] === "\r" && text[index + 2] === "\n") {
             index += 3;
+            lineStart = true;
+            continue;
+        }
+        if (lineStart && char === "#") {
+            while (index < end && text[index] !== "\n") {
+                index += 1;
+            }
             continue;
         }
         if (/\s/.test(char)) {
+            if (char === "\n") {
+                lineStart = true;
+            }
             index += 1;
             continue;
         }
+        lineStart = false;
         let cursor = index;
         let value = "";
         while (cursor < end) {
@@ -219,8 +240,9 @@ const analyse = (path) => {
     const instructions = splitInstructions(text);
     const pins = [];
     const skipped = [];
-    const stages = new Map();
-    let stageNumber = 0;
+    // Names introduced by `AS` in earlier stages; a `FROM <alias>` inherits a
+    // local stage, its base image cannot be resolved by pulling the alias.
+    const stageAliases = new Set();
     let image = null;
 
     for (const instruction of instructions) {
@@ -231,15 +253,18 @@ const analyse = (path) => {
         const keyword = tokens[0].value.toUpperCase();
 
         if (keyword === "FROM") {
-            stageNumber += 1;
             const words = tokens.slice(1).map((token) => token.value);
             const candidate = words.find((word) => !word.startsWith("--"));
-            if (!candidate || candidate.toLowerCase() === "scratch" || stages.has(candidate.toLowerCase())) {
-                image = null;
-                continue;
+            const asIndex = words.findIndex((word) => word.toLowerCase() === "as");
+            const alias = asIndex === -1 ? null : words[asIndex + 1];
+            if (alias) {
+                stageAliases.add(alias.toLowerCase());
             }
-            image = candidate;
-            stages.set(candidate.toLowerCase(), true);
+            image = !candidate
+                || candidate.toLowerCase() === "scratch"
+                || stageAliases.has(candidate.toLowerCase())
+                ? null
+                : candidate;
             continue;
         }
 
@@ -247,17 +272,14 @@ const analyse = (path) => {
             continue;
         }
 
-        const line = text.slice(0, instruction.start).split("\n").length;
         const found = extractPins(tokens);
         for (const pin of found) {
+            const line = text.slice(0, pin.start).split("\n").length;
             if (image === null || !IMAGE_PATTERN.test(image)) {
                 skipped.push({ ...pin, line, reason: `base image not resolvable: ${image ?? "none"}` });
                 continue;
             }
             pins.push({ ...pin, image, line });
-        }
-        if (found.length > 0 && stageNumber === 0) {
-            skipped.push({ reason: "pins outside of any stage", line });
         }
     }
 
@@ -397,4 +419,9 @@ const main = () => {
     }
 };
 
-main();
+// Run only when executed directly, so tests can import the helpers.
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+    main();
+}
+
+export { analyse, extractPins, splitInstructions, tokenize };

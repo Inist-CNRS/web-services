@@ -16,6 +16,7 @@
     "update:apt": "node bin/update-apt-versions.mjs",
     "update:images": "./bin/update-images.sh",
     "test": "echo \"Error: no test specified\" && exit 1",
+    "test:apt": "node --test bin/update-apt-versions.test.mjs",
     "test:local": "bin/test-service.sh local",
     "test:remote": "bin/test-service.sh remote",
     "test:remotes": "bin/test-services.sh"
