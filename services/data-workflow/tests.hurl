@@ -841,7 +841,7 @@ POST {{host}}/v1/retrieve-json?indent=false
 content-type: application/json
 [Options]
 delay: 25s
-retry: 3
+retry: 6
 retry-interval: 20s
 skip: {{blocked}}
 ```
